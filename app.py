@@ -2,7 +2,6 @@
 
 import os
 import json
-import sqlite3
 from collections import Counter
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
@@ -10,6 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Literal, Optional
 
+import asyncpg
 import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
@@ -21,6 +21,7 @@ from ai_assistant import build_recommendation, validate_apply
 from database import (
     add_transaction,
     authenticate_user,
+    close_pool,
     create_envelope,
     create_session,
     create_user,
@@ -65,7 +66,10 @@ RuleType = Literal["percent", "fixed", "cap_target"]
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     await init_db()
-    yield
+    try:
+        yield
+    finally:
+        await close_pool()
 
 
 app = FastAPI(title="Envelope Splitter", lifespan=lifespan)
@@ -275,7 +279,7 @@ async def register(payload: AuthIn):
     async with get_db() as db:
         try:
             user = await create_user(db, payload.username, payload.password)
-        except sqlite3.IntegrityError:
+        except asyncpg.UniqueViolationError:
             raise HTTPException(status_code=409, detail="Такий логін уже зайнятий")
         token = await create_session(db, user["id"])
     return {"token": token, "user": {"id": user["id"], "username": user["username"]}}
@@ -569,7 +573,7 @@ async def put_settings(payload: SettingsIn, user: dict = Depends(get_current_use
             await set_setting(db, user_id, "income_rhythm", payload.income_rhythm)
         if payload.income_presets is not None:
             await set_setting(db, user_id, "income_presets", json.dumps(payload.income_presets))
-        return await _load_settings(db, user_id)
+        return await _load_settings(db, user["id"])
 
 
 @app.post("/api/undo")
