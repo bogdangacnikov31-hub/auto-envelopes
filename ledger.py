@@ -12,7 +12,7 @@ import json
 from datetime import date
 from typing import Any, Awaitable, Callable
 
-import aiosqlite
+import asyncpg
 
 from database import (
     add_transaction,
@@ -33,7 +33,7 @@ class LedgerError(Exception):
     """Операцію не можна скасувати. Текст можна показати користувачу."""
 
 
-async def _undo_income(db: aiosqlite.Connection, user_id: int, tx: dict[str, Any], _: Any) -> None:
+async def _undo_income(db: asyncpg.Connection, user_id: int, tx: dict[str, Any], _: Any) -> None:
     details = json.loads(tx["details"] or "{}")
     for alloc in details.get("allocations", []):
         amount = to_money(alloc["amount"])
@@ -48,7 +48,7 @@ async def _undo_income(db: aiosqlite.Connection, user_id: int, tx: dict[str, Any
     await set_hand_cash(db, user_id, hand_cash - to_money(details.get("hand_cash", "0")))
 
 
-async def _undo_payout(db: aiosqlite.Connection, user_id: int, tx: dict[str, Any], _: Any) -> None:
+async def _undo_payout(db: asyncpg.Connection, user_id: int, tx: dict[str, Any], _: Any) -> None:
     env = await fetch_envelope(db, user_id, tx["envelope_id"])
     if env is None:
         raise LedgerError("Не можна скасувати: конверт для цієї виплати не знайдено")
@@ -57,14 +57,14 @@ async def _undo_payout(db: aiosqlite.Connection, user_id: int, tx: dict[str, Any
     )
 
 
-async def _undo_envelope_created(db: aiosqlite.Connection, user_id: int, tx: dict[str, Any], _: Any) -> None:
+async def _undo_envelope_created(db: asyncpg.Connection, user_id: int, tx: dict[str, Any], _: Any) -> None:
     if tx["envelope_id"] is None:
         raise LedgerError("Не можна скасувати: невідомий конверт")
     await delete_envelope(db, user_id, tx["envelope_id"])
 
 
 async def _undo_envelope_deleted(
-    db: aiosqlite.Connection,
+    db: asyncpg.Connection,
     user_id: int,
     tx: dict[str, Any],
     data: Any,
@@ -79,7 +79,7 @@ async def _undo_envelope_deleted(
 
 
 async def _undo_envelope_updated(
-    db: aiosqlite.Connection,
+    db: asyncpg.Connection,
     user_id: int,
     tx: dict[str, Any],
     data: Any,
@@ -97,7 +97,7 @@ UNDO_LABELS = {
     "envelope_updated": "Зміна цілі/дедлайну",
 }
 
-_HANDLERS: dict[str, Callable[[aiosqlite.Connection, int, dict, Any], Awaitable[None]]] = {
+_HANDLERS: dict[str, Callable[[asyncpg.Connection, int, dict, Any], Awaitable[None]]] = {
     "income": _undo_income,
     "payout": _undo_payout,
     "envelope_created": _undo_envelope_created,
@@ -106,7 +106,7 @@ _HANDLERS: dict[str, Callable[[aiosqlite.Connection, int, dict, Any], Awaitable[
 }
 
 
-async def undo_last(db: aiosqlite.Connection, user_id: int, today: date) -> dict[str, Any]:
+async def undo_last(db: asyncpg.Connection, user_id: int, today: date) -> dict[str, Any]:
     tx = await fetch_last_undoable(db, user_id)
     if tx is None:
         raise LedgerError("Немає операцій, які можна скасувати")
