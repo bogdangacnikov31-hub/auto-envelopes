@@ -1,4 +1,4 @@
 fastapi
 uvicorn
-aiosqlite
+asyncpg
 pydantic
