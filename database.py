@@ -1,33 +1,33 @@
-"""Асинхронна робота з SQLite (finance.db): схема, міграції та запити."""
+"""Асинхронна робота з PostgreSQL (Neon): пул з'єднань, схема та запити."""
 
 import hashlib
 import hmac
 import json
+import os
 import secrets
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
-from pathlib import Path
 from typing import Any, AsyncIterator, Optional
 
-import aiosqlite
+import asyncpg
 
 from planner import DEFAULT_PRESETS, DEFAULT_RHYTHM
 from splitter import to_money
 
-DB_PATH = Path(__file__).resolve().parent / "finance.db"
-
-# 0 — початкова схема; 2 — дедлайни, журнал скасувань, дати операцій; 3 — акаунти та ізоляція по user_id
-SCHEMA_VERSION = 3
 SESSION_TTL_DAYS = 30
+_POOL: Optional[asyncpg.Pool] = None
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users (
-    id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    username      TEXT    NOT NULL UNIQUE COLLATE NOCASE,
-    password_hash TEXT    NOT NULL,
-    created_at    TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP
+    id            SERIAL PRIMARY KEY,
+    username      TEXT   NOT NULL UNIQUE,
+    password_hash TEXT   NOT NULL,
+    created_at    TEXT   NOT NULL DEFAULT CURRENT_TIMESTAMP::text
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_lower
+    ON users (LOWER(username));
 
 CREATE TABLE IF NOT EXISTS sessions (
     token      TEXT    PRIMARY KEY,
@@ -36,8 +36,8 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 
 CREATE TABLE IF NOT EXISTS envelopes (
-    id              INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id         INTEGER NOT NULL DEFAULT 1 REFERENCES users(id) ON DELETE CASCADE,
+    id              SERIAL  PRIMARY KEY,
+    user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     name            TEXT    NOT NULL,
     rule_type       TEXT    NOT NULL CHECK (rule_type IN ('percent', 'fixed', 'cap_target')),
     rule_value      TEXT    NOT NULL,
@@ -49,9 +49,9 @@ CREATE TABLE IF NOT EXISTS envelopes (
 );
 
 CREATE TABLE IF NOT EXISTS transactions (
-    id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id      INTEGER NOT NULL DEFAULT 1 REFERENCES users(id) ON DELETE CASCADE,
-    created_at   TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    id           SERIAL  PRIMARY KEY,
+    user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at   TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP::text,
     kind         TEXT    NOT NULL,
     amount       TEXT    NOT NULL DEFAULT '0',
     envelope_id  INTEGER,
@@ -63,7 +63,7 @@ CREATE TABLE IF NOT EXISTS transactions (
 );
 
 CREATE TABLE IF NOT EXISTS settings (
-    user_id INTEGER NOT NULL DEFAULT 1 REFERENCES users(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     key     TEXT    NOT NULL,
     value   TEXT    NOT NULL,
     PRIMARY KEY (user_id, key)
@@ -97,236 +97,173 @@ def verify_password(password: str, stored_hash: str) -> bool:
     return hmac.compare_digest(candidate.hex(), hex_digest)
 
 
+def _get_database_url() -> str:
+    url = os.getenv("DATABASE_URL", "").strip()
+    if not url:
+        raise RuntimeError(
+            "Не задано змінну оточення DATABASE_URL. Додай рядок підключення PostgreSQL (Neon) у Render."
+        )
+    # asyncpg очікує postgresql:// або postgres://
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://"):]
+    return url
+
+
+async def get_pool() -> asyncpg.Pool:
+    global _POOL
+    if _POOL is None:
+        dsn = _get_database_url()
+        # statement_cache_size=0 безпечний і для прямого підключення, і для Neon pooled (-pooler)
+        _POOL = await asyncpg.create_pool(
+            dsn=dsn,
+            min_size=1,
+            max_size=10,
+            statement_cache_size=0,
+        )
+    return _POOL
+
+
+async def close_pool() -> None:
+    global _POOL
+    if _POOL is not None:
+        await _POOL.close()
+        _POOL = None
+
+
 @asynccontextmanager
-async def get_db() -> AsyncIterator[aiosqlite.Connection]:
-    """Відкриває з'єднання, комітить при успіху і робить rollback при помилці."""
-    db = await aiosqlite.connect(DB_PATH)
-    db.row_factory = aiosqlite.Row
-    await db.execute("PRAGMA foreign_keys = ON")
-    try:
-        yield db
-        await db.commit()
-    except Exception:
-        await db.rollback()
-        raise
-    finally:
-        await db.close()
+async def get_db() -> AsyncIterator[asyncpg.Connection]:
+    """Бере з'єднання з пулу та відкриває транзакцію (commit при успіху, rollback при помилці)."""
+    pool = await get_pool()
+    async with pool.acquire() as conn:
+        async with conn.transaction():
+            yield conn
 
 
-# ---------- Міграції ----------
+# ---------- Ініціалізація ----------
 
-async def _table_columns(db: aiosqlite.Connection, table: str) -> set[str]:
-    cur = await db.execute(f"PRAGMA table_info({table})")
-    return {row["name"] for row in await cur.fetchall()}
-
-
-async def _ensure_user_defaults(db: aiosqlite.Connection, user_id: int, seed_envelopes: bool) -> None:
+async def _ensure_user_defaults(db: asyncpg.Connection, user_id: int, seed_envelopes: bool) -> None:
     if seed_envelopes:
-        cur = await db.execute("SELECT COUNT(*) AS cnt FROM envelopes WHERE user_id = ?", (user_id,))
-        if (await cur.fetchone())["cnt"] == 0:
+        cnt = await db.fetchval("SELECT COUNT(*) FROM envelopes WHERE user_id = $1", user_id)
+        if int(cnt or 0) == 0:
             await db.executemany(
                 """
                 INSERT INTO envelopes
                     (user_id, name, rule_type, rule_value, target_amount, current_amount, priority, is_active)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
                 """,
                 [(user_id, *item) for item in DEFAULT_ENVELOPES],
             )
     await db.execute(
-        "INSERT OR IGNORE INTO settings (user_id, key, value) VALUES (?, 'hand_cash', '0')",
-        (user_id,),
+        "INSERT INTO settings (user_id, key, value) VALUES ($1, 'hand_cash', '0') ON CONFLICT DO NOTHING",
+        user_id,
     )
     await db.execute(
-        "INSERT OR IGNORE INTO settings (user_id, key, value) VALUES (?, 'income_rhythm', ?)",
-        (user_id, DEFAULT_RHYTHM),
+        "INSERT INTO settings (user_id, key, value) VALUES ($1, 'income_rhythm', $2) ON CONFLICT DO NOTHING",
+        user_id,
+        DEFAULT_RHYTHM,
     )
     await db.execute(
-        "INSERT OR IGNORE INTO settings (user_id, key, value) VALUES (?, 'income_presets', ?)",
-        (user_id, json.dumps(DEFAULT_PRESETS)),
+        "INSERT INTO settings (user_id, key, value) VALUES ($1, 'income_presets', $2) ON CONFLICT DO NOTHING",
+        user_id,
+        json.dumps(DEFAULT_PRESETS),
     )
-
-
-async def _migrate_v2_to_v3(db: aiosqlite.Connection) -> None:
-    await db.executescript(
-        """
-        CREATE TABLE IF NOT EXISTS users (
-            id            INTEGER PRIMARY KEY AUTOINCREMENT,
-            username      TEXT    NOT NULL UNIQUE COLLATE NOCASE,
-            password_hash TEXT    NOT NULL,
-            created_at    TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP
-        );
-
-        CREATE TABLE IF NOT EXISTS sessions (
-            token      TEXT    PRIMARY KEY,
-            user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-            expires_at TEXT    NOT NULL
-        );
-        """
-    )
-
-    # Створюємо початкового власника для існуючих даних, якщо ще немає жодного користувача
-    cur = await db.execute("SELECT id FROM users ORDER BY id LIMIT 1")
-    first_user = await cur.fetchone()
-    if first_user is None:
-        default_pass = hash_password(secrets.token_urlsafe(12))
-        await db.execute(
-            "INSERT INTO users (username, password_hash) VALUES (?, ?)",
-            ("owner", default_pass),
-        )
-        cur = await db.execute("SELECT id FROM users ORDER BY id LIMIT 1")
-        owner_id = int((await cur.fetchone())["id"])
-    else:
-        owner_id = int(first_user["id"])
-
-    if "user_id" not in await _table_columns(db, "envelopes"):
-        await db.execute(f"ALTER TABLE envelopes ADD COLUMN user_id INTEGER NOT NULL DEFAULT {owner_id}")
-    await db.execute("UPDATE envelopes SET user_id = ? WHERE user_id IS NULL", (owner_id,))
-
-    if "user_id" not in await _table_columns(db, "transactions"):
-        await db.execute(f"ALTER TABLE transactions ADD COLUMN user_id INTEGER NOT NULL DEFAULT {owner_id}")
-    await db.execute("UPDATE transactions SET user_id = ? WHERE user_id IS NULL", (owner_id,))
-
-    # Перебудовуємо settings під складний ключ (user_id, key)
-    await db.executescript(
-        f"""
-        CREATE TABLE IF NOT EXISTS settings_v3 (
-            user_id INTEGER NOT NULL DEFAULT {owner_id} REFERENCES users(id) ON DELETE CASCADE,
-            key     TEXT    NOT NULL,
-            value   TEXT    NOT NULL,
-            PRIMARY KEY (user_id, key)
-        );
-        """
-    )
-    settings_cols = await _table_columns(db, "settings")
-    if "user_id" in settings_cols:
-        await db.execute(
-            "INSERT OR IGNORE INTO settings_v3 (user_id, key, value) SELECT user_id, key, value FROM settings"
-        )
-    else:
-        await db.execute(
-            "INSERT OR IGNORE INTO settings_v3 (user_id, key, value) SELECT ?, key, value FROM settings",
-            (owner_id,),
-        )
-    await db.execute("DROP TABLE settings")
-    await db.execute("ALTER TABLE settings_v3 RENAME TO settings")
-
-    await _ensure_user_defaults(db, owner_id, seed_envelopes=False)
-
-
-async def _migrate(db: aiosqlite.Connection) -> None:
-    cur = await db.execute("PRAGMA user_version")
-    version = (await cur.fetchone())[0]
-    if version >= SCHEMA_VERSION:
-        return
-
-    if version < 2:
-        if "deadline" not in await _table_columns(db, "envelopes"):
-            await db.execute("ALTER TABLE envelopes ADD COLUMN deadline TEXT")
-
-        tx_cols = await _table_columns(db, "transactions")
-        if "undo_data" not in tx_cols:
-            await db.execute("ALTER TABLE transactions ADD COLUMN undo_data TEXT")
-        if "is_undone" not in tx_cols:
-            await db.execute("ALTER TABLE transactions ADD COLUMN is_undone INTEGER NOT NULL DEFAULT 0")
-        if "op_date" not in tx_cols:
-            await db.execute("ALTER TABLE transactions ADD COLUMN op_date TEXT")
-            await db.execute("UPDATE transactions SET op_date = date(created_at) WHERE op_date IS NULL")
-
-    if version < 3:
-        await _migrate_v2_to_v3(db)
-
-    await db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 
 async def init_db() -> None:
-    """Створює таблиці та виконує міграції."""
+    """Створює таблиці у PostgreSQL."""
     async with get_db() as db:
-        await db.executescript(SCHEMA)
-        await _migrate(db)
+        await db.execute(SCHEMA)
 
 
 # ---------- Користувачі та сесії ----------
 
-async def create_user(db: aiosqlite.Connection, username: str, password: str) -> dict[str, Any]:
+async def create_user(db: asyncpg.Connection, username: str, password: str) -> dict[str, Any]:
     clean_name = username.strip()
     pw_hash = hash_password(password)
-    await db.execute(
-        "INSERT INTO users (username, password_hash) VALUES (?, ?)",
-        (clean_name, pw_hash),
+    row = await db.fetchrow(
+        """
+        INSERT INTO users (username, password_hash)
+        VALUES ($1, $2)
+        RETURNING id, username, created_at
+        """,
+        clean_name,
+        pw_hash,
     )
-    cur = await db.execute("SELECT id, username, created_at FROM users WHERE username = ?", (clean_name,))
-    row = dict(await cur.fetchone())
-    await _ensure_user_defaults(db, int(row["id"]), seed_envelopes=True)
-    return row
+    user = dict(row)
+    await _ensure_user_defaults(db, int(user["id"]), seed_envelopes=True)
+    return user
 
 
-async def authenticate_user(db: aiosqlite.Connection, username: str, password: str) -> Optional[dict[str, Any]]:
-    cur = await db.execute(
-        "SELECT id, username, password_hash, created_at FROM users WHERE username = ?",
-        (username.strip(),),
+async def authenticate_user(db: asyncpg.Connection, username: str, password: str) -> Optional[dict[str, Any]]:
+    row = await db.fetchrow(
+        "SELECT id, username, password_hash, created_at FROM users WHERE LOWER(username) = LOWER($1)",
+        username.strip(),
     )
-    row = await cur.fetchone()
     if row is None or not verify_password(password, row["password_hash"]):
         return None
     return {"id": int(row["id"]), "username": row["username"], "created_at": row["created_at"]}
 
 
-async def create_session(db: aiosqlite.Connection, user_id: int) -> str:
+async def create_session(db: asyncpg.Connection, user_id: int) -> str:
     token = secrets.token_urlsafe(32)
     expires_at = (datetime.now(timezone.utc) + timedelta(days=SESSION_TTL_DAYS)).isoformat()
     await db.execute(
-        "INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)",
-        (token, user_id, expires_at),
+        "INSERT INTO sessions (token, user_id, expires_at) VALUES ($1, $2, $3)",
+        token,
+        user_id,
+        expires_at,
     )
     return token
 
 
-async def get_user_by_token(db: aiosqlite.Connection, token: str) -> Optional[dict[str, Any]]:
+async def get_user_by_token(db: asyncpg.Connection, token: str) -> Optional[dict[str, Any]]:
     if not token:
         return None
-    cur = await db.execute(
+    row = await db.fetchrow(
         """
         SELECT u.id, u.username, u.created_at, s.expires_at
         FROM sessions s
         JOIN users u ON u.id = s.user_id
-        WHERE s.token = ?
+        WHERE s.token = $1
         """,
-        (token,),
+        token,
     )
-    row = await cur.fetchone()
     if row is None:
         return None
     expires_at = datetime.fromisoformat(row["expires_at"])
     if expires_at <= datetime.now(timezone.utc):
-        await db.execute("DELETE FROM sessions WHERE token = ?", (token,))
+        await db.execute("DELETE FROM sessions WHERE token = $1", token)
         return None
     return {"id": int(row["id"]), "username": row["username"], "created_at": row["created_at"]}
 
 
-async def delete_session(db: aiosqlite.Connection, token: str) -> None:
-    await db.execute("DELETE FROM sessions WHERE token = ?", (token,))
+async def delete_session(db: asyncpg.Connection, token: str) -> None:
+    await db.execute("DELETE FROM sessions WHERE token = $1", token)
 
 
 # ---------- Конверти ----------
 
-async def fetch_envelopes(db: aiosqlite.Connection, user_id: int, only_active: bool = False) -> list[dict[str, Any]]:
-    sql = "SELECT * FROM envelopes WHERE user_id = ?"
-    params: list[Any] = [user_id]
+async def fetch_envelopes(db: asyncpg.Connection, user_id: int, only_active: bool = False) -> list[dict[str, Any]]:
     if only_active:
-        sql += " AND is_active = 1"
-    sql += " ORDER BY priority, id"
-    cur = await db.execute(sql, params)
-    return [dict(r) for r in await cur.fetchall()]
+        rows = await db.fetch(
+            "SELECT * FROM envelopes WHERE user_id = $1 AND is_active = 1 ORDER BY priority, id",
+            user_id,
+        )
+    else:
+        rows = await db.fetch(
+            "SELECT * FROM envelopes WHERE user_id = $1 ORDER BY priority, id",
+            user_id,
+        )
+    return [dict(r) for r in rows]
 
 
-async def fetch_envelope(db: aiosqlite.Connection, user_id: int, env_id: int) -> Optional[dict[str, Any]]:
-    cur = await db.execute("SELECT * FROM envelopes WHERE id = ? AND user_id = ?", (env_id, user_id))
-    row = await cur.fetchone()
+async def fetch_envelope(db: asyncpg.Connection, user_id: int, env_id: int) -> Optional[dict[str, Any]]:
+    row = await db.fetchrow("SELECT * FROM envelopes WHERE id = $1 AND user_id = $2", env_id, user_id)
     return dict(row) if row else None
 
 
 async def create_envelope(
-    db: aiosqlite.Connection,
+    db: asyncpg.Connection,
     user_id: int,
     name: str,
     rule_type: str,
@@ -336,52 +273,61 @@ async def create_envelope(
     priority: int,
     deadline: Optional[date] = None,
 ) -> int:
-    cur = await db.execute(
+    env_id = await db.fetchval(
         """
         INSERT INTO envelopes
             (user_id, name, rule_type, rule_value, target_amount, current_amount, priority, is_active, deadline)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, 1, $8)
+        RETURNING id
         """,
-        (
-            user_id,
-            name,
-            rule_type,
-            str(to_money(rule_value)),
-            str(to_money(target_amount)) if target_amount is not None else None,
-            str(to_money(current_amount)),
-            priority,
-            deadline.isoformat() if deadline else None,
-        ),
+        user_id,
+        name,
+        rule_type,
+        str(to_money(rule_value)),
+        str(to_money(target_amount)) if target_amount is not None else None,
+        str(to_money(current_amount)),
+        priority,
+        deadline.isoformat() if deadline else None,
     )
-    return int(cur.lastrowid)
+    return int(env_id)
 
 
-async def restore_envelope(db: aiosqlite.Connection, user_id: int, row: dict[str, Any]) -> None:
+async def restore_envelope(db: asyncpg.Connection, user_id: int, row: dict[str, Any]) -> None:
     """Повертає конверт зі знімка (для скасування видалення) в межах користувача."""
     await db.execute(
         """
         INSERT INTO envelopes
             (id, user_id, name, rule_type, rule_value, target_amount, current_amount,
              priority, is_active, deadline)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
         """,
-        (
-            row["id"], user_id, row["name"], row["rule_type"], row["rule_value"],
-            row["target_amount"], row["current_amount"], row["priority"],
-            row["is_active"], row.get("deadline"),
-        ),
+        row["id"],
+        user_id,
+        row["name"],
+        row["rule_type"],
+        row["rule_value"],
+        row["target_amount"],
+        row["current_amount"],
+        row["priority"],
+        row["is_active"],
+        row.get("deadline"),
+    )
+    await db.execute(
+        "SELECT setval(pg_get_serial_sequence('envelopes', 'id'), COALESCE((SELECT MAX(id) FROM envelopes), 1), true)"
     )
 
 
-async def update_envelope_amount(db: aiosqlite.Connection, user_id: int, env_id: int, amount: Decimal) -> None:
+async def update_envelope_amount(db: asyncpg.Connection, user_id: int, env_id: int, amount: Decimal) -> None:
     await db.execute(
-        "UPDATE envelopes SET current_amount = ? WHERE id = ? AND user_id = ?",
-        (str(to_money(amount)), env_id, user_id),
+        "UPDATE envelopes SET current_amount = $1 WHERE id = $2 AND user_id = $3",
+        str(to_money(amount)),
+        env_id,
+        user_id,
     )
 
 
 async def update_envelope_fields(
-    db: aiosqlite.Connection,
+    db: asyncpg.Connection,
     user_id: int,
     env_id: int,
     fields: dict[str, Any],
@@ -392,63 +338,70 @@ async def update_envelope_fields(
     unknown = set(fields) - ENVELOPE_UPDATABLE_FIELDS
     if unknown:
         raise ValueError(f"Недозволені поля: {sorted(unknown)}")
-    assignments = ", ".join(f"{key} = ?" for key in fields)
+    keys = list(fields.keys())
+    assignments = ", ".join(f"{key} = ${idx}" for idx, key in enumerate(keys, start=1))
+    params: list[Any] = [fields[k] for k in keys]
+    params.extend([env_id, user_id])
     await db.execute(
-        f"UPDATE envelopes SET {assignments} WHERE id = ? AND user_id = ?",
-        (*fields.values(), env_id, user_id),
+        f"UPDATE envelopes SET {assignments} WHERE id = ${len(keys) + 1} AND user_id = ${len(keys) + 2}",
+        *params,
     )
 
 
-async def delete_envelope(db: aiosqlite.Connection, user_id: int, env_id: int) -> None:
-    await db.execute("DELETE FROM envelopes WHERE id = ? AND user_id = ?", (env_id, user_id))
+async def delete_envelope(db: asyncpg.Connection, user_id: int, env_id: int) -> None:
+    await db.execute("DELETE FROM envelopes WHERE id = $1 AND user_id = $2", env_id, user_id)
 
 
-async def next_priority(db: aiosqlite.Connection, user_id: int) -> int:
-    cur = await db.execute(
-        "SELECT COALESCE(MAX(priority), 0) + 1 AS nxt FROM envelopes WHERE user_id = ?",
-        (user_id,),
+async def next_priority(db: asyncpg.Connection, user_id: int) -> int:
+    nxt = await db.fetchval(
+        "SELECT COALESCE(MAX(priority), 0) + 1 FROM envelopes WHERE user_id = $1",
+        user_id,
     )
-    row = await cur.fetchone()
-    return int(row["nxt"])
+    return int(nxt or 1)
 
 
 # ---------- Налаштування ----------
 
 async def get_setting(
-    db: aiosqlite.Connection,
+    db: asyncpg.Connection,
     user_id: int,
     key: str,
     default: Optional[str] = None,
 ) -> Optional[str]:
-    cur = await db.execute(
-        "SELECT value FROM settings WHERE user_id = ? AND key = ?",
-        (user_id, key),
+    val = await db.fetchval(
+        "SELECT value FROM settings WHERE user_id = $1 AND key = $2",
+        user_id,
+        key,
     )
-    row = await cur.fetchone()
-    return row["value"] if row else default
+    return val if val is not None else default
 
 
-async def set_setting(db: aiosqlite.Connection, user_id: int, key: str, value: str) -> None:
+async def set_setting(db: asyncpg.Connection, user_id: int, key: str, value: str) -> None:
     await db.execute(
-        "INSERT INTO settings (user_id, key, value) VALUES (?, ?, ?) "
-        "ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value",
-        (user_id, key, value),
+        """
+        INSERT INTO settings (user_id, key, value)
+        VALUES ($1, $2, $3)
+        ON CONFLICT (user_id, key) DO UPDATE SET value = EXCLUDED.value
+        """,
+        user_id,
+        key,
+        value,
     )
 
 
-async def get_hand_cash(db: aiosqlite.Connection, user_id: int) -> Decimal:
+async def get_hand_cash(db: asyncpg.Connection, user_id: int) -> Decimal:
     raw = await get_setting(db, user_id, "hand_cash", "0")
     return to_money(raw)
 
 
-async def set_hand_cash(db: aiosqlite.Connection, user_id: int, value: Decimal) -> None:
+async def set_hand_cash(db: asyncpg.Connection, user_id: int, value: Decimal) -> None:
     await set_setting(db, user_id, "hand_cash", str(to_money(value)))
 
 
 # ---------- Транзакції (журнал) ----------
 
 async def add_transaction(
-    db: aiosqlite.Connection,
+    db: asyncpg.Connection,
     user_id: int,
     kind: str,
     amount: Decimal,
@@ -458,99 +411,99 @@ async def add_transaction(
     op_date: Optional[str] = None,
     undo_data: Optional[dict[str, Any]] = None,
 ) -> int:
-    cur = await db.execute(
+    tx_id = await db.fetchval(
         """
         INSERT INTO transactions
             (user_id, kind, amount, envelope_id, description, details, op_date, undo_data, is_undone)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0)
+        RETURNING id
         """,
-        (
-            user_id,
-            kind,
-            str(to_money(amount)),
-            envelope_id,
-            description,
-            details,
-            op_date or date.today().isoformat(),
-            json.dumps(undo_data, ensure_ascii=False) if undo_data is not None else None,
-        ),
+        user_id,
+        kind,
+        str(to_money(amount)),
+        envelope_id,
+        description,
+        details,
+        op_date or date.today().isoformat(),
+        json.dumps(undo_data, ensure_ascii=False) if undo_data is not None else None,
     )
-    return int(cur.lastrowid)
+    return int(tx_id)
 
 
 async def fetch_recent_transactions(
-    db: aiosqlite.Connection,
+    db: asyncpg.Connection,
     user_id: int,
     limit: int = 15,
 ) -> list[dict[str, Any]]:
-    cur = await db.execute(
+    rows = await db.fetch(
         """
         SELECT t.id, t.created_at, t.op_date, t.kind, t.amount, t.envelope_id,
                t.description, t.is_undone, e.name AS envelope_name
         FROM transactions t
         LEFT JOIN envelopes e ON e.id = t.envelope_id AND e.user_id = t.user_id
-        WHERE t.user_id = ?
+        WHERE t.user_id = $1
         ORDER BY t.id DESC
-        LIMIT ?
+        LIMIT $2
         """,
-        (user_id, limit),
+        user_id,
+        limit,
     )
-    return [dict(r) for r in await cur.fetchall()]
+    return [dict(r) for r in rows]
 
 
-async def fetch_last_undoable(db: aiosqlite.Connection, user_id: int) -> Optional[dict[str, Any]]:
+async def fetch_last_undoable(db: asyncpg.Connection, user_id: int) -> Optional[dict[str, Any]]:
     """Остання операція користувача, яку ще не скасовано (сам 'undo' не скасовується)."""
-    cur = await db.execute(
-        "SELECT * FROM transactions WHERE user_id = ? AND is_undone = 0 AND kind != 'undo' "
+    row = await db.fetchrow(
+        "SELECT * FROM transactions WHERE user_id = $1 AND is_undone = 0 AND kind != 'undo' "
         "ORDER BY id DESC LIMIT 1",
-        (user_id,),
+        user_id,
     )
-    row = await cur.fetchone()
     return dict(row) if row else None
 
 
-async def mark_undone(db: aiosqlite.Connection, user_id: int, tx_id: int) -> None:
+async def mark_undone(db: asyncpg.Connection, user_id: int, tx_id: int) -> None:
     await db.execute(
-        "UPDATE transactions SET is_undone = 1 WHERE id = ? AND user_id = ?",
-        (tx_id, user_id),
+        "UPDATE transactions SET is_undone = 1 WHERE id = $1 AND user_id = $2",
+        tx_id,
+        user_id,
     )
 
 
 async def fetch_income_history(
-    db: aiosqlite.Connection,
+    db: asyncpg.Connection,
     user_id: int,
     since: str,
 ) -> list[tuple[str, Optional[str]]]:
-    cur = await db.execute(
+    rows = await db.fetch(
         "SELECT op_date, details FROM transactions "
-        "WHERE user_id = ? AND kind = 'income' AND is_undone = 0 AND op_date >= ?",
-        (user_id, since),
+        "WHERE user_id = $1 AND kind = 'income' AND is_undone = 0 AND op_date >= $2",
+        user_id,
+        since,
     )
-    return [(r["op_date"], r["details"]) for r in await cur.fetchall()]
+    return [(r["op_date"], r["details"]) for r in rows]
 
 
-async def fetch_last_income_date(db: aiosqlite.Connection, user_id: int) -> Optional[str]:
-    cur = await db.execute(
-        "SELECT op_date FROM transactions WHERE user_id = ? AND kind = 'income' AND is_undone = 0 "
+async def fetch_last_income_date(db: asyncpg.Connection, user_id: int) -> Optional[str]:
+    return await db.fetchval(
+        "SELECT op_date FROM transactions WHERE user_id = $1 AND kind = 'income' AND is_undone = 0 "
         "ORDER BY id DESC LIMIT 1",
-        (user_id,),
+        user_id,
     )
-    row = await cur.fetchone()
-    return row["op_date"] if row else None
 
 
 async def fetch_transactions_since(
-    db: aiosqlite.Connection,
+    db: asyncpg.Connection,
     user_id: int,
     since: str,
 ) -> list[dict[str, Any]]:
-    cur = await db.execute(
+    rows = await db.fetch(
         """
         SELECT id, op_date, kind, amount, envelope_id, details, is_undone
         FROM transactions
-        WHERE user_id = ? AND op_date >= ? AND is_undone = 0 AND kind != 'undo'
+        WHERE user_id = $1 AND op_date >= $2 AND is_undone = 0 AND kind != 'undo'
         ORDER BY op_date, id
         """,
-        (user_id, since),
+        user_id,
+        since,
     )
-    return [dict(r) for r in await cur.fetchall()]
+    return [dict(r) for r in rows]
