@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Конверти</title>
+  <style>
+    :root {
+      --bg: #f2f2f7;
+      --card: #ffffff;
+      --text: #111111;
+      --hint: #8e8e93;
+      --accent: #2481cc;
+      --green: #22a06b;
+      --orange: #e08a00;
+      --red: #e5484d;
+      --line: #e5e5ea;
+      --radius: 18px;
+      color-scheme: light;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1115;
+        --card: #1c1f26;
+        --text: #f2f2f7;
+        --hint: #8d93a0;
+        --accent: #4ea8ea;
+        --line: #2c303a;
+        color-scheme: dark;
+      }
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+    .app {
+      max-width: 480px;
+      margin: 0 auto;
+      padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(40px + env(safe-area-inset-bottom, 0px));
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    h2 { font-size: 17px; font-weight: 600; }
+    h3 { font-size: 17px; font-weight: 600; }
+    .hint { color: var(--hint); font-size: 13px; }
+    .muted { color: var(--hint); }
+    .warn { color: var(--orange); font-size: 13px; margin-top: 4px; }
+    .hidden { display: none !important; }
+    .card {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    }
+    /* ---------- Акаунт / Авторизація ---------- */
+    .auth-wrap {
+      min-height: calc(100dvh - 80px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .auth-card {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .auth-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 4px 0;
+    }
+    .auth-user {
+      font-size: 13px;
+      color: var(--hint);
+    }
+    .auth-user b {
+      color: var(--text);
+      font-weight: 600;
+    }
+    /* ---------- Вкладки ---------- */
+    .tabs {
+      display: flex; gap: 4px; padding: 4px;
+      background: var(--card); border-radius: 14px;
+    }
+    .tab {
+      flex: 1; border: none; background: transparent; color: var(--hint);
+      font: inherit; font-weight: 600; padding: 10px; border-radius: 10px; cursor: pointer;
+    }
+    .tab.active { background: var(--accent); color: #fff; }
+    /* ---------- Баланс ---------- */
+    .hand {
+      background: linear-gradient(135deg, #2481cc, #5ac8fa);
+      color: #fff; padding: 22px 20px;
+    }
+    .hand .label { font-size: 14px; opacity: 0.9; }
+    .hand .value {
+      font-size: 40px; font-weight: 800; margin-top: 6px;
+      letter-spacing: -0.5px; word-break: break-word;
+    }
+    /* ---------- Виручка ---------- */
+    .income-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+    .income label { font-size: 14px; color: var(--hint); }
+    .link {
+      border: none; background: none; color: var(--accent); font: inherit;
+      font-size: 14px; cursor: pointer; padding: 4px 0; white-space: nowrap;
+    }
+    input, select {
+      width: 100%; font: inherit; font-size: 18px; padding: 14px;
+      border-radius: 12px; border: 1px solid var(--line);
+      background: var(--bg); color: var(--text); outline: none;
+    }
+    input:focus, select:focus { border-color: var(--accent); }
+    .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .chip {
+      font: inherit; font-size: 14px; font-weight: 600; padding: 8px 14px;
+      border-radius: 999px; border: 1px solid var(--line);
+      background: var(--bg); color: var(--accent); cursor: pointer;
+    }
+    .chip.ghost { color: var(--hint); }
+    .chip:active { transform: scale(0.97); }
+    .income .hint { margin-top: 10px; line-height: 1.4; }
+    .btn {
+      font: inherit; font-weight: 600; border: none; border-radius: 14px;
+      padding: 14px 18px; cursor: pointer; width: 100%;
+      transition: transform 0.05s, opacity 0.2s;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.5; cursor: default; }
+    .btn.primary { background: var(--accent); color: #fff; }
+    .btn.big { font-size: 18px; padding: 18px; margin-top: 12px; }
+    .btn.ghost { background: transparent; color: var(--accent); border: 1px solid var(--line); }
+    /* ---------- Чек ---------- */
+    .receipt {
+      margin-top: 16px; padding: 16px; border-radius: 14px;
+      background: var(--bg); border: 1px dashed var(--hint);
+      font-variant-numeric: tabular-nums;
+    }
+    .receipt-title { text-align: center; font-weight: 700; margin-bottom: 10px; }
+    .row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: 15px; }
+    .row.strong { font-weight: 700; font-size: 17px; }
+    .divider { border-top: 1px dashed var(--hint); margin: 8px 0; opacity: 0.5; }
+    /* ---------- Конверти ---------- */
+    .section-title { font-size: 15px; color: var(--hint); padding: 0 4px; }
+    .section-row { display: flex; justify-content: space-between; align-items: center; padding: 0 4px; }
+    .env { display: flex; flex-direction: column; gap: 12px; }
+    .env-head, .plan-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .tag {
+      font-size: 12px; font-weight: 600; padding: 4px 9px; border-radius: 999px; white-space: nowrap;
+    }
+    .tag.ok { background: rgba(34, 160, 107, 0.15); color: var(--green); }
+    .tag.warn { background: rgba(224, 138, 0, 0.15); color: var(--orange); }
+    .tag.bad { background: rgba(229, 72, 77, 0.15); color: var(--red); }
+    .rule { font-size: 13px; color: var(--hint); }
+    .amount-big { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .meta {
+      display: flex; justify-content: space-between; font-size: 13px; color: var(--hint);
+      font-variant-numeric: tabular-nums;
+    }
+    .bar { height: 10px; border-radius: 999px; background: var(--bg); overflow: hidden; }
+    .fill {
+      height: 100%; border-radius: 999px;
+      background: linear-gradient(90deg, #22a06b, #5fd49a);
+      transition: width 0.4s ease;
+    }
+    .plan {
+      background: var(--bg); border-radius: 12px; padding: 10px 12px;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .env-actions { display: flex; gap: 8px; align-items: stretch; }
+    .icon-btn {
+      flex: 0 0 48px; border: 1px solid var(--line); background: transparent;
+      border-radius: 14px; font-size: 18px; cursor: pointer; color: var(--text);
+    }
+    .empty { text-align: center; color: var(--hint); padding: 20px; }
+    /* ---------- Операції ---------- */
+    .ops { display: flex; flex-direction: column; }
+    .op {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 0; border-bottom: 1px solid var(--line); gap: 12px;
+    }
+    .op:last-child { border-bottom: none; }
+    .op-title { font-size: 15px; font-weight: 500; }
+    .op .pos { color: var(--green); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .op .neg { color: var(--red); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .op.undone .op-title, .op.undone .pos, .op.undone .neg { text-decoration: line-through; opacity: 0.45; }
+    /* ---------- Календар ---------- */
+    .sum-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .sum-cell {
+      background: var(--card); border-radius: 14px; padding: 12px 6px;
+      text-align: center; display: flex; flex-direction: column; gap: 4px;
+    }
+    .sum-cell b { font-size: 20px; font-variant-numeric: tabular-nums; }
+    .sum-cell span { font-size: 11px; color: var(--hint); }
+    /* ---------- Sheets ---------- */
+    .overlay {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.4);
+      display: flex; align-items: flex-end; justify-content: center;
+      opacity: 0; pointer-events: none; transition: opacity 0.25s; z-index: 10;
+    }
+    .overlay.open { opacity: 1; pointer-events: auto; }
+    .sheet {
+      width: 100%; max-width: 480px; max-height: 90vh; overflow-y: auto;
+      background: var(--card); border-radius: 22px 22px 0 0;
+      padding: 20px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+      transform: translateY(100%); transition: transform 0.3s ease;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .overlay.open .sheet { transform: translateY(0); }
+    .sheet-head { display: flex; justify-content: space-between; align-items: center; }
+    .sheet label { font-size: 14px; color: var(--hint); }
+    .x {
+      border: none; background: var(--bg); color: var(--text); width: 32px; height: 32px;
+      border-radius: 50%; cursor: pointer; font-size: 14px;
+    }
+    .toast {
+      position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+      transform: translate(-50%, 120px); background: var(--text); color: var(--bg);
+      padding: 12px 18px; border-radius: 14px; font-size: 14px; max-width: 90%;
+      transition: transform 0.3s ease; z-index: 20; text-align: center;
+    }
+    .toast.show { transform: translate(-50%, 0); }
+    /* ---------- Аналітика ---------- */
+    .segmented { display: flex; gap: 4px; padding: 4px; background: var(--card); border-radius: 14px; }
+    .seg {
+      flex: 1; border: none; background: transparent; color: var(--hint);
+      font: inherit; font-weight: 600; padding: 10px 4px; border-radius: 10px; cursor: pointer;
+    }
+    .seg.active { background: var(--accent); color: #fff; }
+    .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .kpi {
+      background: var(--card); border-radius: var(--radius); padding: 14px;
+      display: flex; flex-direction: column; gap: 4px; min-width: 0;
+    }
+    .kpi b { font-size: 18px; font-variant-numeric: tabular-nums; word-break: break-word; }
+    .delta { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .delta.good { color: var(--green); }
+    .delta.bad { color: var(--red); }
+    .chart { height: 170px; display: flex; align-items: stretch; gap: 4px; margin-top: 12px; }
+    .bar-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .bar-track { flex: 1; width: 100%; display: flex; align-items: flex-end; }
+    .bar-fill {
+      width: 100%; min-height: 2px; border-radius: 6px 6px 2px 2px;
+      background: linear-gradient(180deg, #5ac8fa, #2481cc);
+    }
+    .bar-col span { font-size: 10px; color: var(--hint); height: 12px; }
+    .env-share {
+      display: flex; flex-direction: column; gap: 6px;
+      padding: 10px 0; border-bottom: 1px solid var(--line);
+    }
+    .env-share:last-child { border-bottom: none; }
+    /* ---------- ШІ-помічник ---------- */
+    .tip {
+      font-size: 14px; line-height: 1.4; padding: 8px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .tip:last-child { border-bottom: none; }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <!-- ===== Вхід / Реєстрація ===== -->
+    <section id="authScreen" class="auth-wrap">
+      <div class="card auth-card">
+        <h2 id="authTitle">Вхід в акаунт</h2>
+        <div class="hint">У кожного користувача — свої конверти, баланси, історія та підказки.</div>
+        <div class="segmented">
+          <button class="seg active" data-auth-mode="login" id="modeLoginBtn">Вхід</button>
+          <button class="seg" data-auth-mode="register" id="modeRegisterBtn">Реєстрація</button>
+        </div>
+        <label for="authUsername" class="hint">Логін (без пробілів)</label>
+        <input id="authUsername" maxlength="32" placeholder="Наприклад, bogdan" autocomplete="username" autocapitalize="none" />
+        <label for="authPassword" class="hint">Пароль (мін. 4 символи)</label>
+        <input id="authPassword" type="password" maxlength="128" placeholder="••••••" autocomplete="current-password" />
+        <button class="btn primary big" id="authSubmitBtn">Увійти</button>
+      </div>
+    </section>
+
+    <!-- ===== Робочий простір ===== -->
+    <div id="mainApp" class="hidden" style="display:flex;flex-direction:column;gap:16px">
+      <div class="auth-bar">
+        <div class="auth-user">Акаунт: <b id="currentUsername">—</b></div>
+        <button class="link" id="logoutBtn">Вийти</button>
+      </div>
+
+      <nav class="tabs">
+        <button class="tab active" data-tab="home">Головна</button>
+        <button class="tab" data-tab="calendar">Календар</button>
+        <button class="tab" data-tab="analytics">Аналітика</button>
+      </nav>
+
+      <!-- ===== Головна ===== -->
+      <section id="viewHome" class="view">
+        <div class="app-col" style="display:flex;flex-direction:column;gap:16px">
+          <section class="card hand">
+            <div class="label">На руки (вільні гроші)</div>
+            <div class="value" id="handCash">0.00 грн</div>
+          </section>
+          <section class="card income">
+            <div class="income-head">
+              <label for="incomeInput">Ввести виручку за сьогодні (грн)</label>
+              <button class="link" id="settingsBtn">⚙ Ритм і пресети</button>
+            </div>
+            <input id="incomeInput" inputmode="decimal" placeholder="Наприклад, 2000" autocomplete="off" />
+            <div class="presets" id="presets"></div>
+            <div class="hint" id="rhythmHint"></div>
+            <button class="btn primary big" id="incomeBtn">Розподілити</button>
+            <div class="receipt hidden" id="receipt"></div>
+          </section>
+          <div class="section-title">Конверти</div>
+          <section class="env-list" id="envelopes" style="display:flex;flex-direction:column;gap:16px"></section>
+          <button class="btn ghost" id="addEnvBtn">+ Новий конверт</button>
+          <button class="btn ghost" id="aiOpenBtn">✨ ШІ-помічник розподілу</button>
+          <div class="section-row">
+            <div class="section-title">Останні операції</div>
+            <button class="link" id="undoBtn">↶ Скасувати останню дію</button>
+          </div>
+          <section class="card">
+            <div class="ops" id="ops"></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- ===== Календар ===== -->
+      <section id="viewCalendar" class="view hidden">
+        <div class="app-col" style="display:flex;flex-direction:column;gap:16px">
+          <div class="section-title">Строки накопичення</div>
+          <div class="sum-grid" id="calSummary"></div>
+          <section style="display:flex;flex-direction:column;gap:16px" id="calList"></section>
+        </div>
+      </section>
+
+      <!-- ===== Аналітика ===== -->
+      <section id="viewAnalytics" class="view hidden">
+        <div class="app-col" style="display:flex;flex-direction:column;gap:16px">
+          <div class="segmented">
+            <button class="seg" data-period="week">Тиждень</button>
+            <button class="seg" data-period="month">Місяць</button>
+            <button class="seg" data-period="year">Рік</button>
+          </div>
+          <div class="hint" id="anRange"></div>
+          <div class="kpi-grid" id="anKpi"></div>
+          <section class="card">
+            <h3>Деталі</h3>
+            <div id="anDetails" style="margin-top:8px"></div>
+          </section>
+          <section class="card">
+            <h3>Динаміка виручки</h3>
+            <div class="chart" id="anChart"></div>
+          </section>
+          <div class="section-title">Розбивка по конвертах</div>
+          <section class="card" id="anEnvelopes"></section>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Sheet: списання / виплата -->
+  <div class="overlay" id="payoutSheet">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2 id="payoutTitle">Виплата</h2>
+        <button class="x" data-close="payoutSheet" aria-label="Закрити">✕</button>
+      </div>
+      <div class="hint" id="payoutAvailable"></div>
+      <label for="payoutAmount">Сума, грн</label>
+      <input id="payoutAmount" inputmode="decimal" placeholder="0.00" autocomplete="off" />
+      <label for="payoutNote">Примітка (необов'язково)</label>
+      <input id="payoutNote" maxlength="120" placeholder="Наприклад, оплата світла" />
+      <button class="btn primary big" id="payoutConfirm">Списати</button>
+    </div>
+  </div>
+
+  <!-- Sheet: новий конверт -->
+  <div class="overlay" id="envSheet">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2>Новий конверт</h2>
+        <button class="x" data-close="envSheet" aria-label="Закрити">✕</button>
+      </div>
+      <label for="envName">Назва</label>
+      <input id="envName" maxlength="60" placeholder="Наприклад, Ремонт авто" />
+      <label for="envType">Правило</label>
+      <select id="envType">
+        <option value="percent">Відсоток від виручки</option>
+        <option value="fixed">Фіксована сума з виручки</option>
+        <option value="cap_target">Відсоток від виручки до ліміту</option>
+      </select>
+      <label for="envValue" id="envValueLabel">Відсоток, %</label>
+      <input id="envValue" inputmode="decimal" placeholder="10" autocomplete="off" />
+      <label for="envTarget">Ціль, грн (необов'язково)</label>
+      <input id="envTarget" inputmode="decimal" placeholder="5000" autocomplete="off" />
+      <label for="envDeadline">Дедлайн (необов'язково, потрібна ціль)</label>
+      <input id="envDeadline" type="date" />
+      <label for="envPriority">Пріоритет (менше — раніше)</label>
+      <input id="envPriority" inputmode="numeric" placeholder="4" autocomplete="off" />
+      <button class="btn primary big" id="envSubmit">Створити</button>
+    </div>
+  </div>
+
+  <!-- Sheet: ціль і дедлайн конверта -->
+  <div class="overlay" id="editSheet">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2 id="editTitle">Ціль і дедлайн</h2>
+        <button class="x" data-close="editSheet" aria-label="Закрити">✕</button>
+      </div>
+      <label for="editTarget">Ціль, грн (порожньо — без цілі)</label>
+      <input id="editTarget" inputmode="decimal" placeholder="5000" autocomplete="off" />
+      <label for="editDeadline">Дедлайн (порожньо — без строку)</label>
+      <input id="editDeadline" type="date" />
+      <button class="btn primary big" id="editConfirm">Зберегти</button>
+    </div>
+  </div>
+
+  <!-- Sheet: налаштування доходу -->
+  <div class="overlay" id="settingsSheet">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2>Ритм і пресети</h2>
+        <button class="x" data-close="settingsSheet" aria-label="Закрити">✕</button>
+      </div>
+      <label for="rhythmSelect">Ритм надходжень</label>
+      <select id="rhythmSelect"></select>
+      <label for="presetsInput">Пресети виручки (через кому, до 8)</label>
+      <input id="presetsInput" placeholder="500, 1000, 1500, 2000" autocomplete="off" />
+      <button class="btn primary big" id="settingsConfirm">Зберегти</button>
+    </div>
+  </div>
+
+  <!-- Sheet: ШІ-помічник -->
+  <div class="overlay" id="aiSheet">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2>ШІ-помічник</h2>
+        <button class="x" data-close="aiSheet" aria-label="Закрити">✕</button>
+      </div>
+      <div class="segmented">
+        <button class="seg" data-ai-period="week">Тиждень</button>
+        <button class="seg" data-ai-period="month">Місяць</button>
+        <button class="seg" data-ai-period="year">Рік</button>
+      </div>
+      <label for="aiNote">Побажання (необов'язково)</label>
+      <input id="aiNote" maxlength="300" placeholder="Наприклад: підтягни ціль з ризиком" autocomplete="off" />
+      <button class="btn primary big" id="aiRunBtn" style="margin-top:0">Порадити</button>
+      <div id="aiPreview"></div>
+      <button class="btn primary big hidden" id="applyAiBtn">Застосувати відсотки</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    window.Telegram?.WebApp?.ready?.();
+    window.Telegram?.WebApp?.expand?.();
+    const $ = (id) => document.getElementById(id);
+    const TOKEN_KEY = "env_splitter_token";
+
+    const state = {
+      user: null,
+      hand_cash: "0",
+      envelopes: [],
+      transactions: [],
+      settings: { income_rhythm: "daily", income_presets: [] },
+      rhythms: [],
+      hint: null,
+      calendar: null,
+    };
+    const auth = { mode: "login", busy: false };
+    let payoutEnv = null;
+    let editEnv = null;
+
+    const KIND_LABELS = {
+      income: "Виручка",
+      payout: "Виплата",
+      envelope_created: "Новий конверт",
+      envelope_deleted: "Конверт видалено",
+      envelope_updated: "Зміна цілі/дедлайну",
+      undo: "Скасування",
+    };
+    const STATUS = {
+      on_track: { label: "Встигаю", cls: "ok" },
+      at_risk: { label: "Є ризик", cls: "warn" },
+      overdue: { label: "Прострочено", cls: "bad" },
+      done: { label: "Ціль досягнуто", cls: "ok" },
+    };
+    const RULE_HINTS = {
+      percent: "Відсоток, %",
+      fixed: "Сума, грн",
+      cap_target: "Відсоток, %",
+    };
+
+    // ---------- Утиліти ----------
+    function esc(value) {
+      return String(value ?? "").replace(/[&<>"']/g, (c) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+      }[c]));
+    }
+    function fmt(value) {
+      const n = Number(value || 0);
+      return new Intl.NumberFormat("uk-UA", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      }).format(n) + " грн";
+    }
+    function fmtDate(iso) {
+      if (!iso) return "";
+      return new Date(iso + "T00:00:00").toLocaleDateString("uk-UA", {
+        day: "2-digit", month: "2-digit", year: "numeric",
+      });
+    }
+    function todayISO() {
+      const d = new Date();
+      const p = (n) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    }
+    function parseAmount(raw) {
+      const s = String(raw ?? "").replace(/\s/g, "").replace(",", ".");
+      if (!/^\d+(\.\d{1,2})?$/.test(s)) return "";
+      return Number(s) > 0 ? s : "";
+    }
+    function ruleText(env) {
+      const v = Number(env.rule_value);
+      if (env.rule_type === "percent") return `${v}% від кожної виручки`;
+      if (env.rule_type === "fixed") return `${fmt(v)} з кожної виручки`;
+      return `${v}% виручки, доки не набрано ${fmt(env.target_amount)}`;
+    }
+    let toastTimer;
+    function toast(message) {
+      const el = $("toast");
+      el.textContent = message;
+      el.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove("show"), 2800);
+    }
+    function getToken() {
+      return localStorage.getItem(TOKEN_KEY) || "";
+    }
+    function setToken(token) {
+      if (token) localStorage.setItem(TOKEN_KEY, token);
+      else localStorage.removeItem(TOKEN_KEY);
+    }
+    function showAuthScreen() {
+      state.user = null;
+      $("mainApp").classList.add("hidden");
+      $("authScreen").classList.remove("hidden");
+      syncAuthMode();
+    }
+    function showMainApp() {
+      $("authScreen").classList.add("hidden");
+      $("mainApp").classList.remove("hidden");
+      $("currentUsername").textContent = state.user?.username || "—";
+    }
+    async function api(path, method = "GET", body) {
+      const opts = { method, headers: {} };
+      const token = getToken();
+      if (token) opts.headers["Authorization"] = `Bearer ${token}`;
+      if (body !== undefined) {
+        opts.headers["Content-Type"] = "application/json";
+        opts.body = JSON.stringify(body);
+      }
+      const res = await fetch(path, opts);
+      const data = await res.json().catch(() => null);
+      if (res.status === 401 && !path.startsWith("/api/auth/")) {
+        setToken("");
+        showAuthScreen();
+        throw new Error(data?.detail || "Сесія завершилася, увійдіть знову");
+      }
+      if (!res.ok) {
+        let msg = "Щось пішло не так";
+        if (typeof data?.detail === "string") msg = data.detail;
+        else if (Array.isArray(data?.detail)) msg = data.detail[0]?.msg || "Перевірте введені дані";
+        throw new Error(msg);
+      }
+      return data;
+    }
+
+    // ---------- Авторизація ----------
+    function syncAuthMode() {
+      const isReg = auth.mode === "register";
+      $("modeLoginBtn").classList.toggle("active", !isReg);
+      $("modeRegisterBtn").classList.toggle("active", isReg);
+      $("authTitle").textContent = isReg ? "Реєстрація нового акаунта" : "Вхід в акаунт";
+      $("authSubmitBtn").textContent = isReg ? "Зареєструватися" : "Увійти";
+      $("authPassword").autocomplete = isReg ? "new-password" : "current-password";
+    }
+    async function submitAuth() {
+      if (auth.busy) return;
+      const username = $("authUsername").value.trim();
+      const password = $("authPassword").value;
+      if (!username || /\s/.test(username)) return toast("Введіть логін без пробілів");
+      if (password.length < 4) return toast("Пароль має бути не менше 4 символів");
+
+      auth.busy = true;
+      const btn = $("authSubmitBtn");
+      btn.disabled = true;
+      btn.textContent = auth.mode === "register" ? "Створюю…" : "Вхід…";
+      try {
+        const endpoint = auth.mode === "register" ? "/api/auth/register" : "/api/auth/login";
+        const res = await api(endpoint, "POST", { username, password });
+        setToken(res.token);
+        state.user = res.user;
+        $("authPassword").value = "";
+        showMainApp();
+        await loadState();
+        toast(`Вітаємо, ${res.user.username}`);
+      } catch (e) {
+        toast(e.message);
+      } finally {
+        auth.busy = false;
+        btn.disabled = false;
+        syncAuthMode();
+      }
+    }
+    async function logout() {
+      try {
+        await api("/api/auth/logout", "POST");
+      } catch (_) {}
+      setToken("");
+      $("receipt").classList.add("hidden");
+      showAuthScreen();
+      toast("Ви вийшли з акаунта");
+    }
+
+    // ---------- Рендеринг ----------
+    function renderAll() {
+      showMainApp();
+      renderHand();
+      renderPresets();
+      renderHint();
+      renderEnvelopes();
+      renderTransactions();
+      renderUndo();
+      renderCalendar();
+    }
+    function renderHand() {
+      $("handCash").textContent = fmt(state.hand_cash);
+    }
+    function renderPresets() {
+      const presets = state.settings.income_presets || [];
+      $("presets").innerHTML =
+        presets.map((p) => `<button class="chip" data-add="${Number(p)}">+${Number(p)}</button>`).join("") +
+        `<button class="chip ghost" data-add="0">Очистити</button>`;
+    }
+    function renderHint() {
+      const rhythm = state.rhythms.find((r) => r.key === state.settings.income_rhythm);
+      let html = `<span>Ритм: <b>${esc(rhythm ? rhythm.label : "—")}</b></span>`;
+      if (state.hint) html += `<div class="warn">${esc(state.hint)}</div>`;
+      $("rhythmHint").innerHTML = html;
+    }
+    function analysisBlock(a) {
+      if (!a) return "";
+      const st = STATUS[a.status];
+      let line;
+      if (a.status === "done") line = "Ціль досягнуто";
+      else if (a.status === "overdue") line = `Строк минув, не вистачає ${fmt(a.remaining)}`;
+      else line = `Треба ~${fmt(a.need_per_period)} на ${esc(a.unit)} · ще ${a.days_left} дн.`;
+      const push = a.status === "at_risk"
+        ? `<div class="warn">Дотисніть ще ~${fmt(a.extra_needed)} понад звичайний темп</div>`
+        : "";
+      return `
+        <div class="plan">
+          <div class="plan-head">
+            <span class="hint">🗓 до ${fmtDate(a.deadline)}</span>
+            <span class="tag ${st.cls}">${st.label}</span>
+          </div>
+          <div class="rule">${line}</div>
+          ${push}
+        </div>`;
+    }
+    function renderEnvelopes() {
+      const wrap = $("envelopes");
+      if (!state.envelopes.length) {
+        wrap.innerHTML = '<div class="card empty">Конвертів ще немає. Створіть перший.</div>';
+        return;
+      }
+      wrap.innerHTML = state.envelopes.map((env) => {
+        const cur = Number(env.current_amount);
+        const target = env.target_amount !== null ? Number(env.target_amount) : null;
+        const hasTarget = target !== null && target > 0;
+        const reached = hasTarget && cur >= target;
+        const progress = hasTarget
+          ? `<div class="bar"><div class="fill" style="width:${Math.min(100, (cur / target) * 100).toFixed(1)}%"></div></div>
+             <div class="meta"><span>${fmt(cur)}</span><span>з ${fmt(target)}</span></div>`
+          : `<div class="amount-big">${fmt(cur)}</div><div class="meta"><span>накопичено</span></div>`;
+        return `
+          <article class="card env">
+            <div class="env-head">
+              <h3>${esc(env.name)}</h3>
+              ${reached ? '<span class="tag ok">ліміт набрано</span>' : ""}
+            </div>
+            <div class="rule">${esc(ruleText(env))}</div>
+            ${progress}
+            ${analysisBlock(env.analysis)}
+            <div class="env-actions">
+              <button class="btn primary" data-payout="${env.id}">Списати / Виплатити</button>
+              <button class="icon-btn" data-edit="${env.id}" aria-label="Ціль і дедлайн">📅</button>
+              <button class="icon-btn" data-delete="${env.id}" aria-label="Видалити конверт">🗑</button>
+            </div>
+          </article>`;
+      }).join("");
+    }
+    function renderTransactions() {
+      const wrap = $("ops");
+      if (!state.transactions.length) {
+        wrap.innerHTML = '<div class="empty">Операцій поки немає</div>';
+        return;
+      }
+      wrap.innerHTML = state.transactions.map((t) => {
+        const date = new Date(t.created_at.replace(" ", "T") + "Z").toLocaleString("uk-UA", {
+          day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
+        });
+        const isPlus = t.kind === "income" || t.kind === "envelope_deleted";
+        const isMinus = t.kind === "payout";
+        const showAmount = (isPlus || isMinus) && Number(t.amount) > 0;
+        const amountHtml = showAmount
+          ? `<span class="${isPlus ? "pos" : "neg"}">${isPlus ? "+" : "−"}${fmt(t.amount)}</span>`
+          : "";
+        const title = KIND_LABELS[t.kind] || t.kind;
+        const envName = t.envelope_name ? ` · ${esc(t.envelope_name)}` : "";
+        const desc = t.description ? ` · ${esc(t.description)}` : "";
+        return `
+          <div class="op ${t.is_undone ? "undone" : ""}">
+            <div>
+              <div class="op-title">${esc(title)}${envName}</div>
+              <div class="hint">${date}${desc}</div>
+            </div>
+            ${amountHtml}
+          </div>`;
+      }).join("");
+    }
+    function renderUndo() {
+      const hasUndoable = state.transactions.some((t) => !t.is_undone && t.kind !== "undo");
+      $("undoBtn").disabled = !hasUndoable;
+      $("undoBtn").style.opacity = hasUndoable ? "1" : "0.4";
+    }
+    function renderReceipt(check) {
+      const rows = check.allocations.map((a) => {
+        const limitReached = Number(a.amount) === 0 && a.rule_type === "cap_target";
+        const note = limitReached ? ` <small class="hint">(ліміт набрано)</small>` : "";
+        return `<div class="row"><span>${esc(a.name)}${note}</span><span>${fmt(a.amount)}</span></div>`;
+      }).join("");
+      $("receipt").innerHTML = `
+        <div class="receipt-title">Чек розподілу</div>
+        <div class="row muted"><span>Виручка</span><span>${fmt(check.income)}</span></div>
+        ${rows}
+        <div class="divider"></div>
+        <div class="row strong"><span>На руки</span><span>${fmt(check.hand_cash)}</span></div>`;
+      $("receipt").classList.remove("hidden");
+    }
+    function renderCalendar() {
+      const cal = state.calendar;
+      if (!cal) return;
+      const s = cal.summary || {};
+      $("calSummary").innerHTML = [
+        ["on_track", "Встигаю"],
+        ["at_risk", "Є ризик"],
+        ["overdue", "Прострочено"],
+        ["done", "Досягнуто"],
+      ].map(([key, label]) =>
+        `<div class="sum-cell"><b>${s[key] || 0}</b><span>${label}</span></div>`
+      ).join("");
+      if (!cal.items.length) {
+        $("calList").innerHTML = '<div class="card empty">Немає конвертів із дедлайном. Додайте ціль і дату в конверті (📅).</div>';
+        return;
+      }
+      $("calList").innerHTML = cal.items.map((item) => {
+        const a = item.analysis;
+        const st = STATUS[a.status];
+        const pct = Number(a.target) > 0 ? Math.min(100, (Number(a.current) / Number(a.target)) * 100) : 0;
+        const deadlineLine = a.status === "overdue"
+          ? `Строк минув ${fmtDate(a.deadline)}`
+          : `До ${fmtDate(a.deadline)} · ${a.days_left} дн.`;
+        let needLine;
+        if (a.status === "done") needLine = "Ціль досягнуто";
+        else if (a.status === "overdue") needLine = `Не вистачає ${fmt(a.remaining)}`;
+        else needLine = `Потрібно ~${fmt(a.need_per_period)} на ${esc(a.unit)}`;
+        const push = a.status === "at_risk"
+          ? `<div class="warn">Дотисніть ще ~${fmt(a.extra_needed)} понад звичайний темп</div>`
+          : "";
+        return `
+          <article class="card env">
+            <div class="env-head">
+              <h3>${esc(item.name)}</h3>
+              <span class="tag ${st.cls}">${st.label}</span>
+            </div>
+            <div class="bar"><div class="fill" style="width:${pct.toFixed(1)}%"></div></div>
+            <div class="meta"><span>${fmt(a.current)}</span><span>з ${fmt(a.target)}</span></div>
+            <div class="row"><span>${esc(deadlineLine)}</span></div>
+            <div class="row"><span>Залишок</span><span>${fmt(a.remaining)}</span></div>
+            <div class="row"><span>${needLine}</span></div>
+            <div class="row muted"><span>Очікуваний внесок</span><span>${fmt(a.expected_per_period)} / ${esc(a.unit)}</span></div>
+            ${push}
+          </article>`;
+      }).join("");
+    }
+
+    // ---------- Дані ----------
+    async function loadState() {
+      const [s, c] = await Promise.all([api("/api/state"), api("/api/calendar")]);
+      Object.assign(state, s);
+      state.calendar = c;
+      renderAll();
+      if (!$("viewAnalytics").classList.contains("hidden")) loadAnalytics();
+    }
+
+    // ---------- Дії: виручка і пресети ----------
+    function applyPreset(n) {
+      const input = $("incomeInput");
+      if (!n) {
+        input.value = "";
+        return;
+      }
+      const current = Number(parseAmount(input.value) || 0);
+      input.value = String(+(current + n).toFixed(2));
+    }
+    async function submitIncome() {
+      const amount = parseAmount($("incomeInput").value);
+      if (!amount) return toast("Введіть суму більше нуля");
+      const btn = $("incomeBtn");
+      btn.disabled = true;
+      try {
+        const check = await api("/api/income", "POST", { amount });
+        renderReceipt(check);
+        $("incomeInput").value = "";
+        await loadState();
+      } catch (e) {
+        toast(e.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+    function openSettings() {
+      $("rhythmSelect").innerHTML = state.rhythms
+        .map((r) => `<option value="${esc(r.key)}">${esc(r.label)}</option>`).join("");
+      $("rhythmSelect").value = state.settings.income_rhythm;
+      $("presetsInput").value = state.settings.income_presets.join(", ");
+      openSheet("settingsSheet");
+    }
+    async function submitSettings() {
+      const presets = $("presetsInput").value
+        .split(/[,\s;]+/)
+        .filter(Boolean)
+        .map(Number);
+      if (!presets.length || presets.some((p) => !Number.isInteger(p) || p <= 0)) {
+        return toast("Пресети — цілі додатні числа через кому");
+      }
+      try {
+        await api("/api/settings", "PUT", {
+          income_rhythm: $("rhythmSelect").value,
+          income_presets: presets,
+        });
+        closeSheet("settingsSheet");
+        toast("Налаштування збережено");
+        await loadState();
+      } catch (e) {
+        toast(e.message);
+      }
+    }
+
+    // ---------- Дії: скасування ----------
+    async function undoLast() {
+      const last = state.transactions.find((t) => !t.is_undone && t.kind !== "undo");
+      if (!last) return toast("Немає що скасовувати");
+      const label = KIND_LABELS[last.kind] || last.kind;
+      const extra = last.description ? ` — ${last.description}` : "";
+      if (!confirm(`Скасувати: ${label}${extra}?`)) return;
+      try {
+        await api("/api/undo", "POST");
+        toast("Операцію скасовано");
+        await loadState();
+      } catch (e) {
+        toast(e.message);
+      }
+    }
+
+    // ---------- Дії: конверти ----------
+    function openSheet(id) {
+      $(id).classList.add("open");
+      setTimeout(() => {
+        const input = $(id).querySelector("input, select");
+        if (input) input.focus();
+      }, 300);
+    }
+    function closeSheet(id) {
+      $(id).classList.remove("open");
+    }
+    function openPayout(envId) {
+      payoutEnv = state.envelopes.find((e) => e.id === envId);
+      if (!payoutEnv) return;
+      $("payoutTitle").textContent = `Списати: ${payoutEnv.name}`;
+      $("payoutAvailable").textContent = `Доступно: ${fmt(payoutEnv.current_amount)}`;
+      $("payoutAmount").value = "";
+      $("payoutNote").value = "";
+      openSheet("payoutSheet");
+    }
+    async function submitPayout() {
+      const amount = parseAmount($("payoutAmount").value);
+      if (!amount) return toast("Введіть суму більше нуля");
+      try {
+        await api(`/api/envelopes/${payoutEnv.id}/payout`, "POST", {
+          amount,
+          note: $("payoutNote").value.trim() || null,
+        });
+        closeSheet("payoutSheet");
+        toast("Виплату записано");
+        await loadState();
+      } catch (e) {
+        toast(e.message);
+      }
+    }
+    function syncEnvForm() {
+      const type = $("envType").value;
+      $("envValueLabel").textContent = RULE_HINTS[type];
+    }
+    async function openEnvSheet() {
+      $("envName").value = "";
+      $("envValue").value = "";
+      $("envTarget").value = "";
+      $("envDeadline").value = "";
+      $("envDeadline").min = todayISO();
+      $("envType").value = "percent";
+      syncEnvForm();
+      const next = state.envelopes.reduce((max, e) => Math.max(max, e.priority), 0) + 1;
+      $("envPriority").value = String(next);
+      openSheet("envSheet");
+    }
+    async function submitEnvelope() {
+      const name = $("envName").value.trim();
+      const type = $("envType").value;
+      const rawValue = $("envValue").value.trim().replace(",", ".");
+      const rawTarget = $("envTarget").value.trim();
+      const deadline = $("envDeadline").value || null;
+      const priorityRaw = $("envPriority").value.trim();
+      const priority = priorityRaw ? parseInt(priorityRaw, 10) : null;
+      const target = rawTarget ? parseAmount(rawTarget) : "";
+      if (!name) return toast("Введіть назву конверта");
+      if (!/^\d+(\.\d+)?$/.test(rawValue)) return toast("Введіть коректне значення правила");
+      if (rawTarget && !target) return toast("Некоректна ціль");
+      if (type === "cap_target" && !target) return toast("Введіть цільову суму");
+      if (deadline && !target) return toast("Для дедлайну вкажіть цільову суму");
+      if (priorityRaw && (!Number.isInteger(priority) || priority < 1)) {
+        return toast("Пріоритет має бути додатним цілим числом");
+      }
+      try {
+        await api("/api/envelopes", "POST", {
+          name,
+          rule_type: type,
+          rule_value: rawValue,
+          target_amount: target || null,
+          deadline,
+          priority,
+        });
+        closeSheet("envSheet");
+        toast("Конверт створено");
+        await loadState();
+      } catch (e) {
+        toast(e.message);
+      }
+    }
+    function openEdit(envId) {
+      editEnv = state.envelopes.find((e) => e.id === envId);
+      if (!editEnv) return;
+      $("editTitle").textContent = `Ціль: ${editEnv.name}`;
+      $("editTarget").value = editEnv.target_amount ?? "";
+      $("editDeadline").value = editEnv.deadline ?? "";
+      openSheet("editSheet");
+    }
+    async function submitEdit() {
+      const rawTarget = $("editTarget").value.trim();
+      const target = rawTarget ? parseAmount(rawTarget) : "";
+      const deadline = $("editDeadline").value || null;
+      if (rawTarget && !target) return toast("Некоректна ціль");
+      if (deadline && !target) return toast("Для дедлайну потрібна цільова сума");
+      try {
+        await api(`/api/envelopes/${editEnv.id}`, "PATCH", {
+          target_amount: target || null,
+          deadline,
+        });
+        closeSheet("editSheet");
+        toast("Збережено");
+        await loadState();
+      } catch (e) {
+        toast(e.message);
+      }
+    }
+    async function deleteEnvelope(envId) {
+      const env = state.envelopes.find((e) => e.id === envId);
+      if (!env) return;
+      if (!confirm(`Видалити конверт «${env.name}»?`)) return;
+      try {
+        await api(`/api/envelopes/${envId}`, "DELETE");
+        toast("Конверт видалено");
+        await loadState();
+      } catch (e) {
+        toast(e.message);
+      }
+    }
+
+    // ---------- Вкладки ----------
+    const VIEWS = { home: "viewHome", calendar: "viewCalendar", analytics: "viewAnalytics" };
+    function switchTab(name) {
+      document.querySelectorAll(".tab").forEach((b) =>
+        b.classList.toggle("active", b.dataset.tab === name)
+      );
+      Object.entries(VIEWS).forEach(([key, id]) => $(id).classList.toggle("hidden", key !== name));
+      if (name === "analytics") loadAnalytics();
+    }
+
+    // ---------- Аналітика ----------
+    const analytics = { period: "week", data: null };
+    function deltaHtml(m) {
+      if (m.pct === null) return `<span class="delta muted">без бази порівняння</span>`;
+      const delta = Number(m.delta);
+      if (delta === 0) return `<span class="delta muted">0.0%</span>`;
+      const good = m.inverted ? delta < 0 : delta > 0;
+      const sign = delta > 0 ? "+" : "";
+      return `<span class="delta ${good ? "good" : "bad"}">${sign}${fmt(m.delta)} (${sign}${Number(m.pct).toFixed(1)}%)</span>`;
+    }
+    async function loadAnalytics() {
+      try {
+        analytics.data = await api(`/api/analytics?period=${analytics.period}`);
+        renderAnalytics();
+      } catch (e) {
+        toast(e.message);
+      }
+    }
+    function renderAnalytics() {
+      const a = analytics.data;
+      if (!a) return;
+      document.querySelectorAll("[data-period]").forEach((b) =>
+        b.classList.toggle("active", b.dataset.period === analytics.period)
+      );
+      $("anRange").textContent =
+        `${fmtDate(a.range.from)} — ${fmtDate(a.range.to)} · ` +
+        `порівняно з ${fmtDate(a.previous_range.from)} — ${fmtDate(a.previous_range.to)}`;
+      $("anKpi").innerHTML = ["income", "allocated", "hand_cash", "payouts"].map((key) => {
+        const m = a.metrics[key];
+        return `
+          <div class="kpi">
+            <span class="hint">${esc(m.label)}</span>
+            <b>${fmt(m.current)}</b>
+            ${deltaHtml(m)}
+          </div>`;
+      }).join("");
+      const best = a.best_day ? `${fmtDate(a.best_day.date)} · ${fmt(a.best_day.income)}` : "—";
+      const weak = a.weakest_day ? `${fmtDate(a.weakest_day.date)} · ${fmt(a.weakest_day.income)}` : "—";
+      const avg = a.averages.per_day;
+      $("anDetails").innerHTML = `
+        <div class="row"><span>Середнє за день</span><span>${fmt(avg.current)}</span></div>
+        <div class="row muted"><span>Середнє за день у попередньому періоді</span><span>${fmt(avg.previous)}</span></div>
+        <div class="row"><span>Середнє за активний день</span><span>${a.averages.per_active_day ? fmt(a.averages.per_active_day) : "—"}</span></div>
+        <div class="row"><span>Днів із виручкою</span><span>${a.active_days} з ${a.days}</span></div>
+        <div class="row"><span>Найкращий день</span><span>${esc(best)}</span></div>
+        <div class="row"><span>Найслабший день</span><span>${esc(weak)}</span></div>`;
+      const points = a.dynamics.points;
+      const isMonth = a.dynamics.bucket === "month";
+      const max = Math.max(1, ...points.map((p) => Number(p.income)));
+      $("anChart").innerHTML = points.map((p, i) => {
+        const h = (Number(p.income) / max) * 100;
+        let label = "";
+        if (isMonth) {
+          label = new Date(p.key + "-01T00:00:00").toLocaleDateString("uk-UA", { month: "short" });
+        } else if (points.length <= 7 || i % 5 === 0) {
+          label = p.key.slice(8);
+        }
+        return `
+          <div class="bar-col" title="${esc(p.key)}: ${esc(fmt(p.income))}">
+            <div class="bar-track"><div class="bar-fill" style="height:${h.toFixed(1)}%"></div></div>
+            <span>${esc(label)}</span>
+          </div>`;
+      }).join("");
+      $("anEnvelopes").innerHTML = a.envelopes.length
+        ? a.envelopes.map((e) => `
+            <div class="env-share">
+              <div class="row">
+                <span>${esc(e.name)}</span>
+                <span>${fmt(e.allocated)}${e.share_pct !== null ? ` · ${e.share_pct}%` : ""}</span>
+              </div>
+              <div class="bar"><div class="fill" style="width:${Math.min(100, Number(e.share_pct || 0))}%"></div></div>
+              ${Number(e.payouts) > 0 ? `<div class="hint">Виплати за період: ${fmt(e.payouts)}</div>` : ""}
+            </div>`).join("")
+        : '<div class="empty">Немає даних за період</div>';
+    }
+
+    // ---------- ШІ-помічник ----------
+    const ai = { period: "month", result: null, busy: false };
+    function fmtPct(value) {
+      return `${Number(value)}%`;
+    }
+    function syncAiPeriod() {
+      document.querySelectorAll("[data-ai-period]").forEach((b) =>
+        b.classList.toggle("active", b.dataset.aiPeriod === ai.period)
+      );
+    }
+    function openAi() {
+      ai.result = null;
+      $("aiPreview").innerHTML =
+        '<div class="hint">Оберіть період і натисніть «Порадити». Помічник запропонує відсотки, підказки і приклад розрахунку.</div>';
+      $("applyAiBtn").classList.add("hidden");
+      syncAiPeriod();
+      openSheet("aiSheet");
+    }
+    async function runAi() {
+      if (ai.busy) return;
+      ai.busy = true;
+      const btn = $("aiRunBtn");
+      btn.disabled = true;
+      btn.textContent = "Думаю…";
+      try {
+        ai.result = await api("/api/ai/recommend", "POST", {
+          period: ai.period,
+          note: $("aiNote").value.trim() || null,
+        });
+        renderAiPreview();
+      } catch (e) {
+        toast(e.message);
+      } finally {
+        ai.busy = false;
+        btn.disabled = false;
+        btn.textContent = "Порадити";
+      }
+    }
+    function renderAiPreview() {
+      const r = ai.result;
+      if (!r) return;
+      const changes = r.changes.length
+        ? r.changes.map((c) => `
+            <div class="env-share">
+              <div class="row">
+                <span>${esc(c.name)}</span>
+                <b>${esc(fmtPct(c.current_pct))} → ${esc(fmtPct(c.recommended_pct))}</b>
+              </div>
+              <div class="hint">${esc(c.reason)}</div>
+            </div>`).join("")
+        : '<div class="empty">Немає конвертів із відсотковим правилом</div>';
+      const control = r.control.map((s) => {
+        const delta = Number(s.hand_delta);
+        return `
+          <div class="env-share">
+            <div class="row"><span>${esc(s.label)}</span><b>${fmt(s.income)}</b></div>
+            ${s.after.allocations.map((a) =>
+              `<div class="row muted"><span>${esc(a.name)}</span><span>${fmt(a.amount)}</span></div>`
+            ).join("")}
+            <div class="row">
+              <span>На руки</span>
+              <span>${fmt(s.after.hand_cash)} (${delta >= 0 ? "+" : ""}${fmt(s.hand_delta)})</span>
+            </div>
+            <div class="hint">${s.balanced ? "Перевірку суми пройдено" : "Увага: сума не збігається"}</div>
+          </div>`;
+      }).join("");
+      const tips = r.tips.map((t) => `<div class="tip">${esc(t)}</div>`).join("");
+      const warnings = r.warnings.map((w) => `<div class="warn">${esc(w)}</div>`).join("");
+      const srcLabel = r.source === "llm" ? "ШІ" : "локальна логіка";
+      const keyNote = r.llm_configured
+        ? ""
+        : '<div class="hint">Ключ ШІ не налаштовано: працює локальна евристика.</div>';
+      $("aiPreview").innerHTML = `
+        <div class="section-title" style="margin-top:12px">Рекомендовані відсотки · ${esc(r.label)}</div>
+        <div class="card">
+          ${changes}
+          <div class="divider"></div>
+          <div class="row">
+            <span>Разом по конвертах</span>
+            <b>${esc(fmtPct(r.totals.current_pct))} → ${esc(fmtPct(r.totals.recommended_pct))}</b>
+          </div>
+          <div class="row">
+            <span>На руки (частка)</span>
+            <b>${esc(fmtPct(r.hand_share.current_pct))} → ${esc(fmtPct(r.hand_share.recommended_pct))}</b>
+          </div>
+          ${warnings}
+        </div>
+        <div class="section-title" style="margin-top:12px">Підказки · ${esc(srcLabel)}</div>
+        <div class="card">${tips || '<div class="hint">Підказок немає</div>'}</div>
+        <div class="section-title" style="margin-top:12px">Приклад розподілу (після змін)</div>
+        <div class="card">${control}</div>
+        ${keyNote}`;
+      $("applyAiBtn").classList.remove("hidden");
+    }
+    async function applyAi() {
+      const r = ai.result;
+      if (!r) return;
+      const changes = r.changes
+        .filter((c) => Number(c.delta_pp) !== 0)
+        .map((c) => ({ envelope_id: c.envelope_id, rule_value: c.recommended_pct }));
+      if (!changes.length) return toast("Змін немає: розподіл уже оптимальний");
+      if (!confirm(`Застосувати нові відсотки для ${changes.length} конв.? Кожна зміна з'явиться в історії окремо.`)) return;
+      try {
+        const res = await api("/api/ai/apply", "POST", { changes });
+        closeSheet("aiSheet");
+        ai.result = null;
+        toast(`Застосовано змін: ${res.count}`);
+        await loadState();
+      } catch (e) {
+        toast(e.message);
+      }
+    }
+
+    // ---------- Ініціалізація ----------
+    function bindEvents() {
+      document.querySelectorAll("[data-auth-mode]").forEach((b) =>
+        b.addEventListener("click", () => {
+          auth.mode = b.dataset.authMode;
+          syncAuthMode();
+        })
+      );
+      $("authSubmitBtn").addEventListener("click", submitAuth);
+      $("authPassword").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") submitAuth();
+      });
+      $("logoutBtn").addEventListener("click", logout);
+
+      $("incomeBtn").addEventListener("click", submitIncome);
+      $("incomeInput").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") submitIncome();
+      });
+      $("presets").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-add]");
+        if (btn) applyPreset(Number(btn.dataset.add));
+      });
+      $("settingsBtn").addEventListener("click", openSettings);
+      $("settingsConfirm").addEventListener("click", submitSettings);
+      $("undoBtn").addEventListener("click", undoLast);
+      $("addEnvBtn").addEventListener("click", openEnvSheet);
+      $("envType").addEventListener("change", syncEnvForm);
+      $("envSubmit").addEventListener("click", submitEnvelope);
+      $("editConfirm").addEventListener("click", submitEdit);
+      $("payoutConfirm").addEventListener("click", submitPayout);
+      $("envelopes").addEventListener("click", (e) => {
+        const payoutBtn = e.target.closest("[data-payout]");
+        if (payoutBtn) return openPayout(Number(payoutBtn.dataset.payout));
+        const editBtn = e.target.closest("[data-edit]");
+        if (editBtn) return openEdit(Number(editBtn.dataset.edit));
+        const deleteBtn = e.target.closest("[data-delete]");
+        if (deleteBtn) deleteEnvelope(Number(deleteBtn.dataset.delete));
+      });
+      document.querySelectorAll(".tab").forEach((b) =>
+        b.addEventListener("click", () => switchTab(b.dataset.tab))
+      );
+      document.querySelectorAll("[data-close]").forEach((btn) =>
+        btn.addEventListener("click", () => closeSheet(btn.dataset.close))
+      );
+      document.querySelectorAll(".overlay").forEach((overlay) =>
+        overlay.addEventListener("click", (e) => {
+          if (e.target === overlay) closeSheet(overlay.id);
+        })
+      );
+      document.querySelectorAll("[data-period]").forEach((b) =>
+        b.addEventListener("click", () => {
+          analytics.period = b.dataset.period;
+          loadAnalytics();
+        })
+      );
+      $("aiOpenBtn").addEventListener("click", openAi);
+      $("aiRunBtn").addEventListener("click", runAi);
+      $("applyAiBtn").addEventListener("click", applyAi);
+      document.querySelectorAll("[data-ai-period]").forEach((b) =>
+        b.addEventListener("click", () => {
+          ai.period = b.dataset.aiPeriod;
+          syncAiPeriod();
+        })
+      );
+    }
+
+    async function boot() {
+      bindEvents();
+      syncAuthMode();
+      if (!getToken()) {
+        showAuthScreen();
+        return;
+      }
+      try {
+        await loadState();
+      } catch (e) {
+        setToken("");
+        showAuthScreen();
+      }
+    }
+
+    boot();
+  </script>
+</body>
+</html>
