@@ -134,6 +134,7 @@ class EnvelopeIn(BaseModel):
             raise ValueError("Дедлайн не може бути в минулому")
         return self
 
+
 class RuleItemIn(BaseModel):
     envelope_id: int
     percent: Decimal = Field(ge=0, le=Decimal("100"))
@@ -158,6 +159,7 @@ class TransferFundsIn(BaseModel):
 class QuickExpenseIn(BaseModel):
     text: str = Field(min_length=1, max_length=300)
     envelope_id: Optional[int] = None
+    source: Literal["envelope", "hand_cash"] = "envelope"
 
 
 class EnvelopeUpdate(BaseModel):
@@ -693,13 +695,6 @@ async def ai_apply(payload: AiApplyIn, user: dict = Depends(get_current_user)):
     return {"applied": applied, "count": len(applied)}
 
 
-if __name__ == "__main__":
-    uvicorn.run(
-        "app:app",
-        host=os.getenv("HOST", "0.0.0.0"),
-        port=int(os.getenv("PORT", "8000")),
-        reload=False,
-    )
 @app.get("/api/rules")
 async def api_get_rules(current_user: dict = Depends(get_current_user)):
     async with get_db() as db:
@@ -765,8 +760,18 @@ async def api_quick_expense(payload: QuickExpenseIn, current_user: dict = Depend
                 int(current_user["id"]),
                 payload.text,
                 envelope_id=payload.envelope_id,
+                source=payload.source,
                 today=date.today(),
             )
         return {"status": "ok", "result": result}
     except LedgerError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+if __name__ == "__main__":
+    uvicorn.run(
+        "app:app",
+        host=os.getenv("HOST", "0.0.0.0"),
+        port=int(os.getenv("PORT", "8000")),
+        reload=False,
+    )
