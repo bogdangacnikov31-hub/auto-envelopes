@@ -502,6 +502,10 @@
               <button class="link" id="openRulesBtn">📐 Правила (100%)</button>
             </div>
             <div class="hint">Наприклад: «180 кава і перекус» або «1200 заправка»</div>
+            <div class="segmented" style="margin-top:2px">
+              <button class="seg active" data-expense-source="envelope" id="srcEnvelopeBtn">З конверта</button>
+              <button class="seg" data-expense-source="hand_cash" id="srcHandBtn">На руки</button>
+            </div>
             <input id="quickExpenseInput" maxlength="300" placeholder="Сума та опис витрати..." autocomplete="off" />
             <select id="quickExpenseEnv">
               <option value="">Автоконверт (перший за пріоритетом)</option>
@@ -701,6 +705,7 @@
       calendar: null,
     };
     const auth = { mode: "login", busy: false };
+    const quickExpense = { source: "envelope" };
     let payoutEnv = null;
     let editEnv = null;
 
@@ -897,6 +902,7 @@
       renderHint();
       renderEnvelopes();
       renderQuickActionEnvelopes();
+      syncExpenseSourceUI();
       renderTransactions();
       renderUndo();
       renderCalendar();
@@ -967,6 +973,12 @@
             </div>
           </article>`;
       }).join("");
+    }
+    function syncExpenseSourceUI() {
+      const isHand = quickExpense.source === "hand_cash";
+      $("srcEnvelopeBtn").classList.toggle("active", !isHand);
+      $("srcHandBtn").classList.toggle("active", isHand);
+      $("quickExpenseEnv").classList.toggle("hidden", isHand);
     }
     function renderQuickActionEnvelopes() {
       const opts = state.envelopes
@@ -1142,10 +1154,11 @@
     async function submitQuickExpense() {
       const text = $("quickExpenseInput").value.trim();
       if (!text) return toast("Введіть текст витрати");
+      const source = quickExpense.source;
       const rawEnv = $("quickExpenseEnv").value;
-      const envelope_id = rawEnv ? Number(rawEnv) : null;
+      const envelope_id = source === "envelope" && rawEnv ? Number(rawEnv) : null;
       try {
-        const res = await api("/api/expenses/quick", "POST", { text, envelope_id });
+        const res = await api("/api/expenses/quick", "POST", { text, envelope_id, source });
         $("quickExpenseInput").value = "";
         toast(`Списано ${fmt(res.result.amount)} (${res.result.envelope_name})`);
         await loadState();
@@ -1597,6 +1610,12 @@
       $("settingsBtn").addEventListener("click", openSettings);
       $("settingsConfirm").addEventListener("click", submitSettings);
 
+      document.querySelectorAll("[data-expense-source]").forEach((b) =>
+        b.addEventListener("click", () => {
+          quickExpense.source = b.dataset.expenseSource;
+          syncExpenseSourceUI();
+        })
+      );
       $("quickExpenseBtn").addEventListener("click", submitQuickExpense);
       $("quickExpenseInput").addEventListener("keydown", (e) => {
         if (e.key === "Enter") submitQuickExpense();
