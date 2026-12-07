@@ -7,7 +7,8 @@
 
 Виконується в одній транзакції: при помилці весь відкат відміняється (rollback у get_db).
 """
-
+from decimal import Decimal
+import re
 import json
 from datetime import date
 from typing import Any, Awaitable, Callable
@@ -15,8 +16,10 @@ from typing import Any, Awaitable, Callable
 import asyncpg
 
 from database import (
+    add_quick_log,
     add_transaction,
     delete_envelope,
+    fetch_distribution_rules,
     fetch_envelope,
     fetch_last_undoable,
     get_hand_cash,
@@ -26,6 +29,7 @@ from database import (
     update_envelope_amount,
     update_envelope_fields,
 )
+
 from splitter import to_money
 
 
@@ -131,3 +135,176 @@ async def undo_last(db: asyncpg.Connection, user_id: int, today: date) -> dict[s
         op_date=today.isoformat(),
     )
     return {"undone_id": tx["id"], "kind": tx["kind"]}
+
+async def apply_distribution_rules(
+    db: asyncpg.Connection,
+    user_id: int,
+    total_amount: Decimal,
+    note: str = "Авторозподіл доходу",
+    today: date | None = None,
+) -> dict[str, Any]:
+    amount = to_money(total_amount)
+    if amount <= Decimal("0"):
+        raise LedgerError("Сума має бути більшою за 0")
+
+    rules = await fetch_distribution_rules(db, user_id)
+    if not rules:
+        raise LedgerError("Немає збережених правил розподілу")
+
+    total_pct = sum(to_money(r["percent"]) for r in rules)
+    if total_pct != Decimal("100"):
+        raise LedgerError(f"Сума відсотків у правилах має бути 100%, зараз: {total_pct}%")
+
+    allocations = []
+    allocated_sum = Decimal("0.00")
+
+    for idx, rule in enumerate(rules):
+        pct = to_money(rule["percent"])
+        if idx < len(rules) - 1:
+            part = to_money(amount * pct / Decimal("100"))
+            allocated_sum += part
+        else:
+            part = to_money(amount - allocated_sum)
+
+        env = await fetch_envelope(db, user_id, int(rule["envelope_id"]))
+        if env is None:
+            raise LedgerError("Конверт із правила не знайдено")
+
+        new_bal = to_money(env["current_amount"]) + part
+        await update_envelope_amount(db, user_id, env["id"], new_bal)
+        allocations.append({
+            "envelope_id": env["id"],
+            "name": env["name"],
+            "amount": str(part),
+            "new_balance": str(new_bal),
+        })
+
+    op_day = (today or date.today()).isoformat()
+    await add_transaction(
+        db,
+        user_id=user_id,
+        kind="income_split",
+        amount=amount,
+        description=note,
+        details=json.dumps({"allocations": allocations}, ensure_ascii=False),
+        op_date=op_day,
+    )
+    return {"total": str(amount), "allocations": allocations}
+
+
+async def transfer_envelope_funds(
+    db: asyncpg.Connection,
+    user_id: int,
+    from_envelope_id: int,
+    to_envelope_id: int,
+    amount: Decimal,
+    note: str = "Переказ між конвертами",
+    today: date | None = None,
+) -> dict[str, Any]:
+    if from_envelope_id == to_envelope_id:
+        raise LedgerError("Обери два різні конверти")
+
+    transfer_amt = to_money(amount)
+    if transfer_amt <= Decimal("0"):
+        raise LedgerError("Сума переказу має бути більшою за 0")
+
+    src = await fetch_envelope(db, user_id, from_envelope_id)
+    dst = await fetch_envelope(db, user_id, to_envelope_id)
+    if src is None or dst is None:
+        raise LedgerError("Один із конвертів не знайдено")
+
+    src_bal = to_money(src["current_amount"])
+    if src_bal < transfer_amt:
+        raise LedgerError("Недостатньо коштів у вихідному конверті")
+
+    new_src = to_money(src_bal - transfer_amt)
+    new_dst = to_money(to_money(dst["current_amount"]) + transfer_amt)
+
+    await update_envelope_amount(db, user_id, src["id"], new_src)
+    await update_envelope_amount(db, user_id, dst["id"], new_dst)
+
+    await add_transaction(
+        db,
+        user_id=user_id,
+        kind="transfer",
+        amount=transfer_amt,
+        envelope_id=src["id"],
+        description=f"{note}: {src['name']} → {dst['name']}",
+        details=json.dumps(
+            {"from_id": src["id"], "to_id": dst["id"], "amount": str(transfer_amt)},
+            ensure_ascii=False,
+        ),
+        op_date=(today or date.today()).isoformat(),
+    )
+    return {
+        "amount": str(transfer_amt),
+        "from_envelope": {"id": src["id"], "name": src["name"], "new_balance": str(new_src)},
+        "to_envelope": {"id": dst["id"], "name": dst["name"], "new_balance": str(new_dst)},
+    }
+
+
+def parse_quick_expense_text(raw_text: str) -> tuple[Decimal, str]:
+    cleaned = " ".join((raw_text or "").strip().split())
+    if not cleaned:
+        raise LedgerError("Введи суму та опис витрати")
+
+    match = re.search(r"(?<!\w)(\d+(?:[.,]\d{1,2})?)\s*(?:грн|uah|₴)?(?!\w)", cleaned, flags=re.IGNORECASE)
+    if not match:
+        raise LedgerError("Не знайшов суму в тексті")
+
+    amount = to_money(match.group(1).replace(",", "."))
+    if amount <= Decimal("0"):
+        raise LedgerError("Сума має бути більшою за 0")
+
+    rest = (cleaned[: match.start()] + " " + cleaned[match.end() :]).strip()
+    note = re.sub(
+        r"\b(витрата|оплата|списання|покупка|картка|карта|баланс|залишок|грн|uah)\b",
+        "",
+        rest,
+        flags=re.IGNORECASE,
+    )
+    note = " ".join(note.split()).strip(" :-–—.,") or "Швидка витрата"
+    return amount, note
+
+
+async def quick_expense_entry(
+    db: asyncpg.Connection,
+    user_id: int,
+    raw_text: str,
+    envelope_id: int | None = None,
+    today: date | None = None,
+) -> dict[str, Any]:
+    amount, note = parse_quick_expense_text(raw_text)
+
+    if envelope_id is not None:
+        env = await fetch_envelope(db, user_id, envelope_id)
+    else:
+        row = await db.fetchrow(
+            "SELECT * FROM envelopes WHERE user_id = $1 ORDER BY priority, id LIMIT 1",
+            user_id,
+        )
+        env = dict(row) if row else None
+
+    if env is None:
+        raise LedgerError("Не знайдено конверт для списання")
+
+    new_bal = to_money(to_money(env["current_amount"]) - amount)
+    await update_envelope_amount(db, user_id, env["id"], new_bal)
+    await add_quick_log(db, user_id, raw_text, note, amount)
+    await add_transaction(
+        db,
+        user_id=user_id,
+        kind="quick_expense",
+        amount=amount,
+        envelope_id=env["id"],
+        description=note,
+        details=json.dumps({"raw_text": raw_text}, ensure_ascii=False),
+        op_date=(today or date.today()).isoformat(),
+    )
+    return {
+        "envelope_id": env["id"],
+        "envelope_name": env["name"],
+        "amount": str(amount),
+        "note": note,
+        "new_balance": str(new_bal),
+    }
