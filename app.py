@@ -43,8 +43,17 @@ from database import (
     set_setting,
     update_envelope_amount,
     update_envelope_fields,
+    fetch_distribution_rules,
+    save_distribution_rules,
 )
-from ledger import LedgerError, UNDO_LABELS, undo_last
+from ledger import (
+    LedgerError,
+    UNDO_LABELS,
+    apply_distribution_rules,
+    quick_expense_entry,
+    transfer_envelope_funds,
+    undo_last,
+)
 from planner import (
     DEFAULT_PRESETS,
     DEFAULT_RHYTHM,
@@ -124,6 +133,31 @@ class EnvelopeIn(BaseModel):
         if self.deadline and self.deadline < date.today():
             raise ValueError("Дедлайн не може бути в минулому")
         return self
+
+class RuleItemIn(BaseModel):
+    envelope_id: int
+    percent: Decimal = Field(ge=0, le=Decimal("100"))
+
+
+class SaveRulesIn(BaseModel):
+    rules: list[RuleItemIn]
+
+
+class DistributeIncomeIn(BaseModel):
+    amount: Decimal = Field(gt=0, le=Decimal("100000000"))
+    note: str = Field(default="Авторозподіл доходу", max_length=120)
+
+
+class TransferFundsIn(BaseModel):
+    from_envelope_id: int
+    to_envelope_id: int
+    amount: Decimal = Field(gt=0, le=Decimal("100000000"))
+    note: str = Field(default="Переказ між конвертами", max_length=120)
+
+
+class QuickExpenseIn(BaseModel):
+    text: str = Field(min_length=1, max_length=300)
+    envelope_id: Optional[int] = None
 
 
 class EnvelopeUpdate(BaseModel):
@@ -666,3 +700,73 @@ if __name__ == "__main__":
         port=int(os.getenv("PORT", "8000")),
         reload=False,
     )
+@app.get("/api/rules")
+async def api_get_rules(current_user: dict = Depends(get_current_user)):
+    async with get_db() as db:
+        rules = await fetch_distribution_rules(db, int(current_user["id"]))
+    return {"rules": rules}
+
+
+@app.put("/api/rules")
+async def api_save_rules(payload: SaveRulesIn, current_user: dict = Depends(get_current_user)):
+    total_pct = sum((to_money(r.percent) for r in payload.rules), Decimal("0"))
+    if total_pct != Decimal("100"):
+        raise HTTPException(status_code=400, detail=f"Сума відсотків має бути 100%, зараз: {total_pct}%")
+
+    async with get_db() as db:
+        await save_distribution_rules(
+            db,
+            int(current_user["id"]),
+            [(r.envelope_id, r.percent) for r in payload.rules],
+        )
+    return {"status": "ok", "count": len(payload.rules)}
+
+
+@app.post("/api/income/distribute")
+async def api_distribute_income(payload: DistributeIncomeIn, current_user: dict = Depends(get_current_user)):
+    try:
+        async with get_db() as db:
+            result = await apply_distribution_rules(
+                db,
+                int(current_user["id"]),
+                payload.amount,
+                note=payload.note,
+                today=date.today(),
+            )
+        return {"status": "ok", "result": result}
+    except LedgerError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/api/transfers")
+async def api_transfer_funds(payload: TransferFundsIn, current_user: dict = Depends(get_current_user)):
+    try:
+        async with get_db() as db:
+            result = await transfer_envelope_funds(
+                db,
+                int(current_user["id"]),
+                payload.from_envelope_id,
+                payload.to_envelope_id,
+                payload.amount,
+                note=payload.note,
+                today=date.today(),
+            )
+        return {"status": "ok", "result": result}
+    except LedgerError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/api/expenses/quick")
+async def api_quick_expense(payload: QuickExpenseIn, current_user: dict = Depends(get_current_user)):
+    try:
+        async with get_db() as db:
+            result = await quick_expense_entry(
+                db,
+                int(current_user["id"]),
+                payload.text,
+                envelope_id=payload.envelope_id,
+                today=date.today(),
+            )
+        return {"status": "ok", "result": result}
+    except LedgerError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
