@@ -282,20 +282,17 @@
         <button class="btn primary big" id="authSubmitBtn">Увійти</button>
       </div>
     </section>
-
     <!-- ===== Робочий простір ===== -->
     <div id="mainApp" class="hidden" style="display:flex;flex-direction:column;gap:16px">
       <div class="auth-bar">
         <div class="auth-user">Акаунт: <b id="currentUsername">—</b></div>
         <button class="link" id="logoutBtn">Вийти</button>
       </div>
-
       <nav class="tabs">
         <button class="tab active" data-tab="home">Головна</button>
         <button class="tab" data-tab="calendar">Календар</button>
         <button class="tab" data-tab="analytics">Аналітика</button>
       </nav>
-
       <!-- ===== Головна ===== -->
       <section id="viewHome" class="view">
         <div class="app-col" style="display:flex;flex-direction:column;gap:16px">
@@ -318,6 +315,26 @@
           <section class="env-list" id="envelopes" style="display:flex;flex-direction:column;gap:16px"></section>
           <button class="btn ghost" id="addEnvBtn">+ Новий конверт</button>
           <button class="btn ghost" id="aiOpenBtn">✨ ШІ-помічник розподілу</button>
+          <div class="section-row" style="margin-top:4px">
+            <div class="section-title">Швидкі дії та правила</div>
+            <button class="link" id="openRulesBtn">📐 Правила (100%)</button>
+          </div>
+          <section class="card" style="display:flex;flex-direction:column;gap:10px">
+            <label for="quickExpenseInput" class="hint">Швидка витрата текстом (наприклад: «250 обід» або «1200 заправка»)</label>
+            <input id="quickExpenseInput" maxlength="300" placeholder="Наприклад, 180 кава і перекус" autocomplete="off" />
+            <select id="quickExpenseEnv">
+              <option value="">Автоконверт (перший за пріоритетом)</option>
+            </select>
+            <button class="btn primary" id="quickExpenseBtn">Записати швидку витрату</button>
+            <div class="divider"></div>
+            <div class="hint"><b>Переказ між конвертами</b></div>
+            <select id="transferFromEnv"></select>
+            <select id="transferToEnv"></select>
+            <input id="transferAmount" inputmode="decimal" placeholder="Сума переказу, грн" autocomplete="off" />
+            <input id="transferNote" maxlength="120" placeholder="Примітка (необов'язково)" autocomplete="off" />
+            <button class="btn ghost" id="transferBtn">Переказати між конвертами</button>
+            <button class="btn ghost" id="distributeRulesBtn">⚡ Розподілити виручку за правилами</button>
+          </section>
           <div class="section-row">
             <div class="section-title">Останні операції</div>
             <button class="link" id="undoBtn">↶ Скасувати останню дію</button>
@@ -327,7 +344,6 @@
           </section>
         </div>
       </section>
-
       <!-- ===== Календар ===== -->
       <section id="viewCalendar" class="view hidden">
         <div class="app-col" style="display:flex;flex-direction:column;gap:16px">
@@ -336,7 +352,6 @@
           <section style="display:flex;flex-direction:column;gap:16px" id="calList"></section>
         </div>
       </section>
-
       <!-- ===== Аналітика ===== -->
       <section id="viewAnalytics" class="view hidden">
         <div class="app-col" style="display:flex;flex-direction:column;gap:16px">
@@ -361,7 +376,6 @@
       </section>
     </div>
   </main>
-
   <!-- Sheet: списання / виплата -->
   <div class="overlay" id="payoutSheet">
     <div class="sheet">
@@ -377,7 +391,6 @@
       <button class="btn primary big" id="payoutConfirm">Списати</button>
     </div>
   </div>
-
   <!-- Sheet: новий конверт -->
   <div class="overlay" id="envSheet">
     <div class="sheet">
@@ -404,7 +417,6 @@
       <button class="btn primary big" id="envSubmit">Створити</button>
     </div>
   </div>
-
   <!-- Sheet: ціль і дедлайн конверта -->
   <div class="overlay" id="editSheet">
     <div class="sheet">
@@ -419,7 +431,6 @@
       <button class="btn primary big" id="editConfirm">Зберегти</button>
     </div>
   </div>
-
   <!-- Sheet: налаштування доходу -->
   <div class="overlay" id="settingsSheet">
     <div class="sheet">
@@ -434,7 +445,6 @@
       <button class="btn primary big" id="settingsConfirm">Зберегти</button>
     </div>
   </div>
-
   <!-- Sheet: ШІ-помічник -->
   <div class="overlay" id="aiSheet">
     <div class="sheet">
@@ -454,15 +464,25 @@
       <button class="btn primary big hidden" id="applyAiBtn">Застосувати відсотки</button>
     </div>
   </div>
-
+  <!-- Sheet: правила розподілу -->
+  <div class="overlay" id="rulesSheet">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2>Правила розподілу (сума = 100%)</h2>
+        <button class="x" data-close="rulesSheet" aria-label="Закрити">✕</button>
+      </div>
+      <div class="hint">Вкажи відсоток для кожного конверта. Сума має дорівнювати рівно 100%.</div>
+      <div id="rulesList" style="display:flex;flex-direction:column;gap:10px"></div>
+      <div class="row strong"><span>Разом:</span><span id="rulesTotalPct">0%</span></div>
+      <button class="btn primary big" id="saveRulesBtn">Зберегти правила</button>
+    </div>
+  </div>
   <div class="toast" id="toast"></div>
-
   <script>
     window.Telegram?.WebApp?.ready?.();
     window.Telegram?.WebApp?.expand?.();
     const $ = (id) => document.getElementById(id);
     const TOKEN_KEY = "env_splitter_token";
-
     const state = {
       user: null,
       hand_cash: "0",
@@ -476,9 +496,11 @@
     const auth = { mode: "login", busy: false };
     let payoutEnv = null;
     let editEnv = null;
-
     const KIND_LABELS = {
       income: "Виручка",
+      income_split: "Авторозподіл",
+      transfer: "Переказ",
+      quick_expense: "Швидка витрата",
       payout: "Виплата",
       envelope_created: "Новий конверт",
       envelope_deleted: "Конверт видалено",
@@ -496,7 +518,6 @@
       fixed: "Сума, грн",
       cap_target: "Відсоток, %",
     };
-
     // ---------- Утиліти ----------
     function esc(value) {
       return String(value ?? "").replace(/[&<>"']/g, (c) => ({
@@ -581,7 +602,6 @@
       }
       return data;
     }
-
     // ---------- Авторизація ----------
     function syncAuthMode() {
       const isReg = auth.mode === "register";
@@ -597,7 +617,6 @@
       const password = $("authPassword").value;
       if (!username || /\s/.test(username)) return toast("Введіть логін без пробілів");
       if (password.length < 4) return toast("Пароль має бути не менше 4 символів");
-
       auth.busy = true;
       const btn = $("authSubmitBtn");
       btn.disabled = true;
@@ -628,7 +647,6 @@
       showAuthScreen();
       toast("Ви вийшли з акаунта");
     }
-
     // ---------- Рендеринг ----------
     function renderAll() {
       showMainApp();
@@ -636,6 +654,7 @@
       renderPresets();
       renderHint();
       renderEnvelopes();
+      renderQuickActionEnvelopes();
       renderTransactions();
       renderUndo();
       renderCalendar();
@@ -707,6 +726,18 @@
           </article>`;
       }).join("");
     }
+    function renderQuickActionEnvelopes() {
+      const opts = state.envelopes
+        .map((e) => `<option value="${e.id}">${esc(e.name)} (${fmt(e.current_amount)})</option>`)
+        .join("");
+      $("quickExpenseEnv").innerHTML =
+        `<option value="">Автоконверт (перший за пріоритетом)</option>` + opts;
+      $("transferFromEnv").innerHTML = opts || `<option value="">Немає конвертів</option>`;
+      $("transferToEnv").innerHTML = opts || `<option value="">Немає конвертів</option>`;
+      if (state.envelopes.length > 1) {
+        $("transferToEnv").selectedIndex = 1;
+      }
+    }
     function renderTransactions() {
       const wrap = $("ops");
       if (!state.transactions.length) {
@@ -717,8 +748,8 @@
         const date = new Date(t.created_at.replace(" ", "T") + "Z").toLocaleString("uk-UA", {
           day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
         });
-        const isPlus = t.kind === "income" || t.kind === "envelope_deleted";
-        const isMinus = t.kind === "payout";
+        const isPlus = t.kind === "income" || t.kind === "income_split" || t.kind === "envelope_deleted";
+        const isMinus = t.kind === "payout" || t.kind === "quick_expense";
         const showAmount = (isPlus || isMinus) && Number(t.amount) > 0;
         const amountHtml = showAmount
           ? `<span class="${isPlus ? "pos" : "neg"}">${isPlus ? "+" : "−"}${fmt(t.amount)}</span>`
@@ -801,7 +832,6 @@
           </article>`;
       }).join("");
     }
-
     // ---------- Дані ----------
     async function loadState() {
       const [s, c] = await Promise.all([api("/api/state"), api("/api/calendar")]);
@@ -810,7 +840,6 @@
       renderAll();
       if (!$("viewAnalytics").classList.contains("hidden")) loadAnalytics();
     }
-
     // ---------- Дії: виручка і пресети ----------
     function applyPreset(n) {
       const input = $("incomeInput");
@@ -864,7 +893,104 @@
         toast(e.message);
       }
     }
-
+    // ---------- Дії: швидка витрата, перекази, правила ----------
+    async function submitQuickExpense() {
+      const text = $("quickExpenseInput").value.trim();
+      if (!text) return toast("Введіть текст витрати");
+      const rawEnv = $("quickExpenseEnv").value;
+      const envelope_id = rawEnv ? Number(rawEnv) : null;
+      try {
+        const res = await api("/api/expenses/quick", "POST", { text, envelope_id });
+        $("quickExpenseInput").value = "";
+        toast(`Списано ${fmt(res.result.amount)} (${res.result.envelope_name})`);
+        await loadState();
+      } catch (e) {
+        toast(e.message);
+      }
+    }
+    async function submitTransfer() {
+      const from_envelope_id = Number($("transferFromEnv").value);
+      const to_envelope_id = Number($("transferToEnv").value);
+      const amount = parseAmount($("transferAmount").value);
+      const note = $("transferNote").value.trim() || "Переказ між конвертами";
+      if (!from_envelope_id || !to_envelope_id) return toast("Оберіть конверти");
+      if (!amount) return toast("Введіть коректну суму переказу");
+      try {
+        await api("/api/transfers", "POST", {
+          from_envelope_id,
+          to_envelope_id,
+          amount,
+          note,
+        });
+        $("transferAmount").value = "";
+        $("transferNote").value = "";
+        toast("Переказ виконано");
+        await loadState();
+      } catch (e) {
+        toast(e.message);
+      }
+    }
+    async function distributeByRules() {
+      const amount = parseAmount($("incomeInput").value);
+      if (!amount) return toast("Спочатку введіть суму виручки вище");
+      try {
+        const res = await api("/api/income/distribute", "POST", {
+          amount,
+          note: "Авторозподіл доходу",
+        });
+        $("incomeInput").value = "";
+        toast(`Розподілено за правилами: ${fmt(res.result.total)}`);
+        await loadState();
+      } catch (e) {
+        toast(e.message);
+      }
+    }
+    function recalcRulesTotal() {
+      let sum = 0;
+      document.querySelectorAll("[data-rule-env]").forEach((inp) => {
+        const v = Number(String(inp.value || "0").replace(",", "."));
+        if (!Number.isNaN(v)) sum += v;
+      });
+      $("rulesTotalPct").textContent = `${Number(sum.toFixed(2))}%`;
+    }
+    async function openRulesSheet() {
+      try {
+        const data = await api("/api/rules");
+        const savedMap = new Map((data.rules || []).map((r) => [Number(r.envelope_id), Number(r.percent)]));
+        $("rulesList").innerHTML = state.envelopes.length
+          ? state.envelopes.map((e) => {
+              const val = savedMap.has(Number(e.id)) ? savedMap.get(Number(e.id)) : 0;
+              return `
+                <div class="row" style="align-items:center">
+                  <span style="flex:1">${esc(e.name)}</span>
+                  <input type="number" step="0.01" min="0" max="100" data-rule-env="${e.id}" value="${val}" style="width:110px;padding:8px 10px;font-size:15px" />
+                </div>`;
+            }).join("")
+          : '<div class="empty">Спочатку створіть конверти</div>';
+        document.querySelectorAll("[data-rule-env]").forEach((inp) =>
+          inp.addEventListener("input", recalcRulesTotal)
+        );
+        recalcRulesTotal();
+        openSheet("rulesSheet");
+      } catch (e) {
+        toast(e.message);
+      }
+    }
+    async function saveRules() {
+      const rules = [];
+      document.querySelectorAll("[data-rule-env]").forEach((inp) => {
+        const envelope_id = Number(inp.dataset.ruleEnv);
+        const percent = Number(String(inp.value || "0").replace(",", "."));
+        rules.push({ envelope_id, percent });
+      });
+      try {
+        await api("/api/rules", "PUT", { rules });
+        closeSheet("rulesSheet");
+        toast("Правила збережено");
+      } catch (e) {
+        toast(e.message);
+      }
+    }
     // ---------- Дії: скасування ----------
     async function undoLast() {
       const last = state.transactions.find((t) => !t.is_undone && t.kind !== "undo");
@@ -880,7 +1006,6 @@
         toast(e.message);
       }
     }
-
     // ---------- Дії: конверти ----------
     function openSheet(id) {
       $(id).classList.add("open");
@@ -1003,7 +1128,6 @@
         toast(e.message);
       }
     }
-
     // ---------- Вкладки ----------
     const VIEWS = { home: "viewHome", calendar: "viewCalendar", analytics: "viewAnalytics" };
     function switchTab(name) {
@@ -1013,7 +1137,6 @@
       Object.entries(VIEWS).forEach(([key, id]) => $(id).classList.toggle("hidden", key !== name));
       if (name === "analytics") loadAnalytics();
     }
-
     // ---------- Аналітика ----------
     const analytics = { period: "week", data: null };
     function deltaHtml(m) {
@@ -1089,7 +1212,6 @@
             </div>`).join("")
         : '<div class="empty">Немає даних за період</div>';
     }
-
     // ---------- ШІ-помічник ----------
     const ai = { period: "month", result: null, busy: false };
     function fmtPct(value) {
@@ -1202,7 +1324,6 @@
         toast(e.message);
       }
     }
-
     // ---------- Ініціалізація ----------
     function bindEvents() {
       document.querySelectorAll("[data-auth-mode]").forEach((b) =>
@@ -1216,7 +1337,6 @@
         if (e.key === "Enter") submitAuth();
       });
       $("logoutBtn").addEventListener("click", logout);
-
       $("incomeBtn").addEventListener("click", submitIncome);
       $("incomeInput").addEventListener("keydown", (e) => {
         if (e.key === "Enter") submitIncome();
@@ -1227,6 +1347,14 @@
       });
       $("settingsBtn").addEventListener("click", openSettings);
       $("settingsConfirm").addEventListener("click", submitSettings);
+      $("quickExpenseBtn").addEventListener("click", submitQuickExpense);
+      $("quickExpenseInput").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") submitQuickExpense();
+      });
+      $("transferBtn").addEventListener("click", submitTransfer);
+      $("distributeRulesBtn").addEventListener("click", distributeByRules);
+      $("openRulesBtn").addEventListener("click", openRulesSheet);
+      $("saveRulesBtn").addEventListener("click", saveRules);
       $("undoBtn").addEventListener("click", undoLast);
       $("addEnvBtn").addEventListener("click", openEnvSheet);
       $("envType").addEventListener("change", syncEnvForm);
@@ -1268,7 +1396,6 @@
         })
       );
     }
-
     async function boot() {
       bindEvents();
       syncAuthMode();
@@ -1283,7 +1410,6 @@
         showAuthScreen();
       }
     }
-
     boot();
   </script>
 </body>
