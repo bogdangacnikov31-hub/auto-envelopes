@@ -99,6 +99,7 @@ UNDO_LABELS = {
     "envelope_created": "Створення конверта",
     "envelope_deleted": "Видалення конверта",
     "envelope_updated": "Зміна цілі/дедлайну",
+    "quick_expense": "Швидка витрата",
 }
 
 _HANDLERS: dict[str, Callable[[asyncpg.Connection, int, dict, Any], Awaitable[None]]] = {
@@ -135,6 +136,7 @@ async def undo_last(db: asyncpg.Connection, user_id: int, today: date) -> dict[s
         op_date=today.isoformat(),
     )
     return {"undone_id": tx["id"], "kind": tx["kind"]}
+
 
 async def apply_distribution_rules(
     db: asyncpg.Connection,
@@ -272,9 +274,36 @@ async def quick_expense_entry(
     user_id: int,
     raw_text: str,
     envelope_id: int | None = None,
+    source: str = "envelope",
     today: date | None = None,
 ) -> dict[str, Any]:
     amount, note = parse_quick_expense_text(raw_text)
+
+    if source == "hand_cash":
+        current_hand = await get_hand_cash(db, user_id)
+        if current_hand < amount:
+            raise LedgerError(f"Недостатньо готівки «На руках» (доступно {current_hand} грн)")
+        new_hand = to_money(current_hand - amount)
+        await set_hand_cash(db, user_id, new_hand)
+        await add_quick_log(db, user_id, raw_text, note, amount)
+        await add_transaction(
+            db,
+            user_id=user_id,
+            kind="quick_expense",
+            amount=amount,
+            envelope_id=None,
+            description=f"{note} (на руки)",
+            details=json.dumps({"raw_text": raw_text, "source": "hand_cash"}, ensure_ascii=False),
+            op_date=(today or date.today()).isoformat(),
+        )
+        return {
+            "source": "hand_cash",
+            "envelope_id": None,
+            "envelope_name": "На руки",
+            "amount": str(amount),
+            "note": note,
+            "new_balance": str(new_hand),
+        }
 
     if envelope_id is not None:
         env = await fetch_envelope(db, user_id, envelope_id)
@@ -288,7 +317,11 @@ async def quick_expense_entry(
     if env is None:
         raise LedgerError("Не знайдено конверт для списання")
 
-    new_bal = to_money(to_money(env["current_amount"]) - amount)
+    current_env = to_money(env["current_amount"])
+    if current_env < amount:
+        raise LedgerError(f"Недостатньо коштів у конверті «{env['name']}» (доступно {current_env} грн)")
+
+    new_bal = to_money(current_env - amount)
     await update_envelope_amount(db, user_id, env["id"], new_bal)
     await add_quick_log(db, user_id, raw_text, note, amount)
     await add_transaction(
@@ -298,10 +331,11 @@ async def quick_expense_entry(
         amount=amount,
         envelope_id=env["id"],
         description=note,
-        details=json.dumps({"raw_text": raw_text}, ensure_ascii=False),
+        details=json.dumps({"raw_text": raw_text, "source": "envelope"}, ensure_ascii=False),
         op_date=(today or date.today()).isoformat(),
     )
     return {
+        "source": "envelope",
         "envelope_id": env["id"],
         "envelope_name": env["name"],
         "amount": str(amount),
