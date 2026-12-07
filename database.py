@@ -68,6 +68,22 @@ CREATE TABLE IF NOT EXISTS settings (
     value   TEXT    NOT NULL,
     PRIMARY KEY (user_id, key)
 );
+
+CREATE TABLE IF NOT EXISTS distribution_rules (
+    id          SERIAL  PRIMARY KEY,
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    envelope_id INTEGER NOT NULL REFERENCES envelopes(id) ON DELETE CASCADE,
+    percent     TEXT    NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS quick_logs (
+    id          SERIAL  PRIMARY KEY,
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    raw_text    TEXT    NOT NULL,
+    parsed_note TEXT,
+    amount      TEXT    NOT NULL,
+    created_at  TEXT    NOT NULL DEFAULT CURRENT_TIMESTAMP::text
+);
 """
 
 # (name, rule_type, rule_value, target_amount, current_amount, priority, is_active)
@@ -507,3 +523,56 @@ async def fetch_transactions_since(
         since,
     )
     return [dict(r) for r in rows]
+    # ---------- Правила авторозподілу та швидкий журнал ----------
+
+async def fetch_distribution_rules(db: asyncpg.Connection, user_id: int) -> list[dict[str, Any]]:
+    rows = await db.fetch(
+        """
+        SELECT r.id, r.envelope_id, r.percent, e.name AS envelope_name, e.current_amount
+        FROM distribution_rules r
+        JOIN envelopes e ON e.id = r.envelope_id AND e.user_id = r.user_id
+        WHERE r.user_id = $1
+        ORDER BY r.id
+        """,
+        user_id,
+    )
+    return [dict(r) for r in rows]
+
+
+async def save_distribution_rules(
+    db: asyncpg.Connection,
+    user_id: int,
+    rules: list[tuple[int, Decimal]],
+) -> None:
+    await db.execute("DELETE FROM distribution_rules WHERE user_id = $1", user_id)
+    for env_id, pct in rules:
+        await db.execute(
+            """
+            INSERT INTO distribution_rules (user_id, envelope_id, percent)
+            VALUES ($1, $2, $3)
+            """,
+            user_id,
+            env_id,
+            str(to_money(pct)),
+        )
+
+
+async def add_quick_log(
+    db: asyncpg.Connection,
+    user_id: int,
+    raw_text: str,
+    parsed_note: str,
+    amount: Decimal,
+) -> int:
+    row_id = await db.fetchval(
+        """
+        INSERT INTO quick_logs (user_id, raw_text, parsed_note, amount)
+        VALUES ($1, $2, $3, $4)
+        RETURNING id
+        """,
+        user_id,
+        raw_text,
+        parsed_note,
+        str(to_money(amount)),
+    )
+    return int(row_id)
