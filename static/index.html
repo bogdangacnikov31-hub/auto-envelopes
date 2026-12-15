@@ -45,177 +45,19 @@
 
     /* ---------- Акаунт / Авторизація ---------- */
     .auth-wrap {
-      position: relative;
       min-height: 100dvh;
-      padding: 28px 16px;
+      max-width: 440px;
+      margin: 0 auto;
+      padding: 20px 16px;
       display: flex;
       align-items: center;
       justify-content: center;
-      overflow: hidden;
-      isolation: isolate;
     }
-    .auth-bg { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
-    .auth-bg::after {
-      content: ""; position: absolute; inset: 0;
-      background-image:
-        linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
-      background-size: 44px 44px;
-      mask-image: radial-gradient(ellipse at 50% 40%, #000 20%, transparent 75%);
-      -webkit-mask-image: radial-gradient(ellipse at 50% 40%, #000 20%, transparent 75%);
-    }
-    .blob { position: absolute; border-radius: 50%; filter: blur(70px); opacity: 0.55; will-change: transform; }
-    .blob.b1 { width: 420px; height: 420px; background: #ff6b00; top: -140px; left: -120px; animation: drift1 16s ease-in-out infinite alternate; }
-    .blob.b2 { width: 360px; height: 360px; background: #ff2d55; bottom: -140px; right: -110px; opacity: 0.32; animation: drift2 19s ease-in-out infinite alternate; }
-    .blob.b3 { width: 260px; height: 260px; background: #ffb347; top: 45%; left: 55%; opacity: 0.22; animation: drift3 13s ease-in-out infinite alternate; }
-    @keyframes drift1 { to { transform: translate(120px, 90px) scale(1.15); } }
-    @keyframes drift2 { to { transform: translate(-110px, -80px) scale(1.2); } }
-    @keyframes drift3 { to { transform: translate(-160px, -120px) scale(0.85); } }
-    .spark {
-      position: absolute; bottom: -20px; width: 6px; height: 6px; border-radius: 50%;
-      background: #ffb066; box-shadow: 0 0 10px #ff8a1f;
-      animation: rise linear infinite; opacity: 0;
-    }
-    @keyframes rise {
-      0% { transform: translateY(0) scale(0.6); opacity: 0; }
-      15% { opacity: 0.9; }
-      100% { transform: translateY(-105vh) scale(1.1); opacity: 0; }
-    }
-
-    .auth-inner { width: 100%; max-width: 400px; display: flex; flex-direction: column; align-items: center; }
-    .auth-hero { text-align: center; margin-bottom: 22px; animation: fadeUp 0.7s cubic-bezier(.2,.8,.2,1) both; }
-    .env-logo { width: 132px; height: 108px; overflow: visible; filter: drop-shadow(0 14px 30px rgba(255, 107, 0, 0.35)); }
-    .env-logo .env-all { transform-box: fill-box; transform-origin: center bottom; animation: envBounce 4.8s ease-in-out infinite; }
-    .env-logo .flap { transform-box: fill-box; transform-origin: center top; animation: flap 4.8s ease-in-out infinite; }
-    .env-logo .bill { animation: bill 4.8s ease-in-out infinite; }
-    .env-logo .coin { transform-box: fill-box; transform-origin: center; }
-    .env-logo .coin.c1 { animation: coinFloat 3.2s ease-in-out infinite; }
-    .env-logo .coin.c2 { animation: coinFloat 3.8s ease-in-out -1.4s infinite; }
-    @keyframes flap {
-      0%, 8% { transform: scaleY(1); }
-      18%, 62% { transform: scaleY(-1); }
-      72%, 100% { transform: scaleY(1); }
-    }
-    @keyframes bill {
-      0%, 16% { transform: translateY(-58px); opacity: 0; }
-      24% { opacity: 1; }
-      46% { transform: translateY(0); opacity: 1; }
-      58%, 100% { transform: translateY(6px); opacity: 0; }
-    }
-    @keyframes envBounce {
-      0%, 72%, 100% { transform: translateY(0) scale(1); }
-      78% { transform: translateY(-6px) scale(1.04, 0.97); }
-      86% { transform: translateY(0) scale(0.98, 1.02); }
-    }
-    @keyframes coinFloat {
-      0%, 100% { transform: translateY(0) rotate(-8deg); }
-      50% { transform: translateY(-9px) rotate(10deg); }
-    }
-    .auth-brand {
-      margin-top: 10px; font-size: 30px; font-weight: 800; letter-spacing: 0.02em;
-      background: linear-gradient(90deg, #ffd2a6, #ff8a1f 30%, #ff5a00 50%, #ff8a1f 70%, #ffd2a6);
-      background-size: 200% auto;
-      -webkit-background-clip: text; background-clip: text; color: transparent;
-      animation: shimmer 5s linear infinite;
-    }
-    @keyframes shimmer { to { background-position: -200% center; } }
-    .auth-tagline { color: var(--hint); font-size: 14px; margin-top: 6px; line-height: 1.45; }
-
     .auth-card {
       width: 100%;
       display: flex;
       flex-direction: column;
       gap: 12px;
-      padding: 22px 20px;
-      background: rgba(22, 24, 31, 0.72);
-      backdrop-filter: blur(18px) saturate(140%);
-      -webkit-backdrop-filter: blur(18px) saturate(140%);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-      position: relative;
-      animation: cardIn 0.75s cubic-bezier(.2,.8,.2,1) 0.12s both;
-    }
-    .auth-card::before {
-      content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
-      background: linear-gradient(140deg, rgba(255, 138, 31, 0.6), transparent 35%, transparent 65%, rgba(255, 45, 85, 0.35));
-      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-      -webkit-mask-composite: xor; mask-composite: exclude;
-    }
-    .auth-card > * { animation: fadeUp 0.55s cubic-bezier(.2,.8,.2,1) both; }
-    .auth-card > *:nth-child(1) { animation-delay: 0.25s; }
-    .auth-card > *:nth-child(2) { animation-delay: 0.32s; }
-    .auth-card > *:nth-child(3) { animation-delay: 0.39s; }
-    .auth-card > *:nth-child(4) { animation-delay: 0.46s; }
-    .auth-card > *:nth-child(5) { animation-delay: 0.53s; }
-    @keyframes fadeUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-    @keyframes cardIn { from { opacity: 0; transform: translateY(26px) scale(0.97); } to { opacity: 1; transform: none; } }
-    .auth-card h2 { font-size: 21px; font-weight: 700; transition: opacity 0.2s; }
-
-    .auth-seg { position: relative; background: rgba(13, 14, 18, 0.7); }
-    .auth-seg .seg { position: relative; z-index: 1; transition: color 0.25s; }
-    .auth-seg .seg.active { background: transparent; }
-    .seg-pill {
-      position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 6px); border-radius: 10px;
-      background: linear-gradient(180deg, #ff7a1a, #e85d00);
-      box-shadow: 0 4px 16px rgba(255, 107, 0, 0.4);
-      transition: transform 0.35s cubic-bezier(.3,1.4,.5,1);
-    }
-    .auth-seg.reg .seg-pill { transform: translateX(calc(100% + 4px)); }
-
-    .field { position: relative; }
-    .field .ficon {
-      position: absolute; left: 14px; top: 50%; transform: translateY(-50%);
-      width: 20px; height: 20px; color: var(--hint); pointer-events: none; transition: color 0.2s;
-    }
-    .field input { padding-left: 44px; background: rgba(13, 14, 18, 0.75); }
-    .field input:focus { box-shadow: 0 0 0 4px rgba(255, 107, 0, 0.16), 0 0 24px rgba(255, 107, 0, 0.12); }
-    .field:focus-within .ficon { color: var(--accent); }
-    .field.pw input { padding-right: 48px; }
-    .pw-toggle {
-      position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
-      width: 38px; height: 38px; border: none; border-radius: 10px; background: transparent;
-      color: var(--hint); cursor: pointer; display: grid; place-items: center;
-    }
-    .pw-toggle:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); }
-    .pw-toggle svg { width: 20px; height: 20px; }
-    .pw-toggle .eye-off { display: none; }
-    .pw-toggle.on .eye-on { display: none; }
-    .pw-toggle.on .eye-off { display: block; }
-    .auth-fields { display: flex; flex-direction: column; gap: 6px; }
-    .auth-fields label { margin-top: 4px; }
-
-    #authSubmitBtn { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 10px; }
-    #authSubmitBtn::after {
-      content: ""; position: absolute; top: 0; left: -60%; width: 40%; height: 100%;
-      background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.35), transparent);
-      transform: skewX(-20deg); animation: shine 3.6s ease-in-out 1.2s infinite;
-    }
-    @keyframes shine { 0% { left: -60%; } 35%, 100% { left: 130%; } }
-    .spinner {
-      width: 18px; height: 18px; border-radius: 50%;
-      border: 2.5px solid rgba(255, 255, 255, 0.35); border-top-color: #fff;
-      animation: spin 0.7s linear infinite;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
-
-    .auth-card.shake { animation: shake 0.45s cubic-bezier(.36,.07,.19,.97) both; }
-    @keyframes shake {
-      10%, 90% { transform: translateX(-2px); }
-      20%, 80% { transform: translateX(4px); }
-      30%, 50%, 70% { transform: translateX(-7px); }
-      40%, 60% { transform: translateX(7px); }
-    }
-    .auth-wrap.leaving .auth-inner { animation: authOut 0.5s cubic-bezier(.6,0,.4,1) forwards; }
-    .auth-wrap.leaving .auth-bg { transition: opacity 0.5s; opacity: 0; }
-    @keyframes authOut { to { opacity: 0; transform: translateY(-20px) scale(1.05); filter: blur(6px); } }
-    .layout.entering { animation: appIn 0.55s cubic-bezier(.2,.8,.2,1); }
-    @keyframes appIn { from { opacity: 0; transform: scale(0.985); } to { opacity: 1; transform: none; } }
-
-    @media (prefers-reduced-motion: reduce) {
-      .auth-wrap *, .auth-wrap *::before, .auth-wrap *::after, .layout.entering {
-        animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important;
-      }
-      .spark { display: none; }
     }
 
     /* ---------- Макет із боковою панеллю ---------- */
@@ -579,66 +421,19 @@
 </head>
 <body>
   <!-- ===== Вхід / Реєстрація ===== -->
-  <section id="authScreen" class="auth-wrap hidden">
-    <div class="auth-bg" aria-hidden="true">
-      <div class="blob b1"></div>
-      <div class="blob b2"></div>
-      <div class="blob b3"></div>
-      <div id="authSparks"></div>
-    </div>
-    <div class="auth-inner">
-      <div class="auth-hero">
-        <svg class="env-logo" viewBox="0 0 132 108" aria-hidden="true">
-          <defs>
-            <linearGradient id="envBack" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b84700"/><stop offset="1" stop-color="#7a2e00"/></linearGradient>
-            <linearGradient id="envFront" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8a1f"/><stop offset="1" stop-color="#e05300"/></linearGradient>
-            <linearGradient id="envFlap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffa04d"/><stop offset="1" stop-color="#ff6b00"/></linearGradient>
-            <linearGradient id="coinG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe08a"/><stop offset="1" stop-color="#f0a020"/></linearGradient>
-          </defs>
-          <g class="coin c1"><circle cx="14" cy="30" r="9" fill="url(#coinG)"/><text x="14" y="34" font-size="11" font-weight="800" text-anchor="middle" fill="#9a5a00">₴</text></g>
-          <g class="coin c2"><circle cx="120" cy="22" r="7" fill="url(#coinG)"/><text x="120" y="25.5" font-size="9" font-weight="800" text-anchor="middle" fill="#9a5a00">₴</text></g>
-          <g class="env-all">
-            <rect x="18" y="40" width="96" height="60" rx="9" fill="url(#envBack)"/>
-            <path class="flap" d="M18 46 Q18 40 26 40 H106 Q114 40 114 46 L70 74 Q66 77 62 74 Z" fill="url(#envFlap)"/>
-            <g class="bill">
-              <rect x="30" y="44" width="72" height="40" rx="5" fill="#fff3e4"/>
-              <rect x="34" y="48" width="64" height="32" rx="3" fill="none" stroke="#ffb066" stroke-width="1.5" stroke-dasharray="3 2"/>
-              <text x="66" y="71" font-size="20" font-weight="800" text-anchor="middle" fill="#ff6b00">₴</text>
-            </g>
-            <path d="M18 58 L62 82 Q66 84 70 82 L114 58 V91 Q114 100 105 100 H27 Q18 100 18 91 Z" fill="url(#envFront)"/>
-            <path d="M18 91 L56 70 M114 91 L76 70" stroke="rgba(0,0,0,0.12)" stroke-width="2" stroke-linecap="round"/>
-          </g>
-        </svg>
-        <div class="auth-brand">КОНВЕРТИ</div>
-        <div class="auth-tagline">Кожна гривня — у свій конверт.<br>Розподіл виручки за секунду.</div>
+  <section id="authScreen" class="auth-wrap">
+    <div class="card auth-card">
+      <h2 id="authTitle">Вхід в акаунт</h2>
+      <div class="hint">У кожного користувача — свої конверти, баланси, історія та підказки.</div>
+      <div class="segmented">
+        <button class="seg active" data-auth-mode="login" id="modeLoginBtn">Вхід</button>
+        <button class="seg" data-auth-mode="register" id="modeRegisterBtn">Реєстрація</button>
       </div>
-
-      <div class="card auth-card" id="authCard">
-        <h2 id="authTitle">Вхід в акаунт</h2>
-        <div class="segmented auth-seg" id="authSeg">
-          <span class="seg-pill" aria-hidden="true"></span>
-          <button class="seg active" data-auth-mode="login" id="modeLoginBtn">Вхід</button>
-          <button class="seg" data-auth-mode="register" id="modeRegisterBtn">Реєстрація</button>
-        </div>
-        <div class="auth-fields">
-          <label for="authUsername" class="hint">Логін (без пробілів)</label>
-          <div class="field">
-            <svg class="ficon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
-            <input id="authUsername" maxlength="32" placeholder="Наприклад, bogdan" autocomplete="username" autocapitalize="none" />
-          </div>
-          <label for="authPassword" class="hint">Пароль (мін. 4 символи)</label>
-          <div class="field pw">
-            <svg class="ficon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-            <input id="authPassword" type="password" maxlength="128" placeholder="••••••" autocomplete="current-password" />
-            <button type="button" class="pw-toggle" id="pwToggle" aria-label="Показати пароль">
-              <svg class="eye-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
-              <svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.2 3.9M6.6 6.6C3.8 8.4 2 12 2 12s4 7 10 7a9.8 9.8 0 0 0 4.4-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
-            </button>
-          </div>
-        </div>
-        <button class="btn primary big" id="authSubmitBtn">Увійти</button>
-        <div class="hint" style="text-align:center">У кожного користувача — свої конверти, баланси та історія.</div>
-      </div>
+      <label for="authUsername" class="hint">Логін (без пробілів)</label>
+      <input id="authUsername" maxlength="32" placeholder="Наприклад, bogdan" autocomplete="username" autocapitalize="none" />
+      <label for="authPassword" class="hint">Пароль (мін. 4 символи)</label>
+      <input id="authPassword" type="password" maxlength="128" placeholder="••••••" autocomplete="current-password" />
+      <button class="btn primary big" id="authSubmitBtn">Увійти</button>
     </div>
   </section>
 
@@ -1020,7 +815,6 @@
     function showAuthScreen() {
       state.user = null;
       $("mainApp").classList.add("hidden");
-      $("authScreen").classList.remove("leaving");
       $("authScreen").classList.remove("hidden");
       syncAuthMode();
     }
@@ -1056,7 +850,6 @@
     // ---------- Авторизація ----------
     function syncAuthMode() {
       const isReg = auth.mode === "register";
-      $("authSeg").classList.toggle("reg", isReg);
       $("modeLoginBtn").classList.toggle("active", !isReg);
       $("modeRegisterBtn").classList.toggle("active", isReg);
       $("authTitle").textContent = isReg ? "Реєстрація нового акаунта" : "Вхід в акаунт";
@@ -1067,78 +860,28 @@
       if (auth.busy) return;
       const username = $("authUsername").value.trim();
       const password = $("authPassword").value;
-      if (!username || /\s/.test(username)) {
-        shakeAuthCard();
-        return toast("Введіть логін без пробілів");
-      }
-      if (password.length < 4) {
-        shakeAuthCard();
-        return toast("Пароль має бути не менше 4 символів");
-      }
+      if (!username || /\s/.test(username)) return toast("Введіть логін без пробілів");
+      if (password.length < 4) return toast("Пароль має бути не менше 4 символів");
       auth.busy = true;
       const btn = $("authSubmitBtn");
       btn.disabled = true;
-      btn.innerHTML = `<span class="spinner"></span>${auth.mode === "register" ? "Створюю…" : "Вхід…"}`;
+      btn.textContent = auth.mode === "register" ? "Створюю…" : "Вхід…";
       try {
         const endpoint = auth.mode === "register" ? "/api/auth/register" : "/api/auth/login";
         const res = await api(endpoint, "POST", { username, password });
         setToken(res.token);
         state.user = res.user;
         $("authPassword").value = "";
-        await playAuthExit();
+        showMainApp();
         await loadState();
         toast(`Вітаємо, ${res.user.username}`);
       } catch (e) {
-        shakeAuthCard();
         toast(e.message);
       } finally {
         auth.busy = false;
         btn.disabled = false;
         syncAuthMode();
       }
-    }
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    function shakeAuthCard() {
-      const card = $("authCard");
-      card.classList.remove("shake");
-      void card.offsetWidth;
-      card.classList.add("shake");
-    }
-    function playAuthExit() {
-      const screen = $("authScreen");
-      screen.classList.add("leaving");
-      return new Promise((resolve) =>
-        setTimeout(() => {
-          showMainApp();
-          const app = $("mainApp");
-          app.classList.remove("entering");
-          void app.offsetWidth;
-          app.classList.add("entering");
-          resolve();
-        }, reduceMotion ? 0 : 480)
-      );
-    }
-    function initAuthSparks() {
-      const box = $("authSparks");
-      if (reduceMotion || box.childElementCount) return;
-      for (let i = 0; i < 16; i++) {
-        const s = document.createElement("span");
-        s.className = "spark";
-        const size = 3 + Math.random() * 5;
-        s.style.left = `${Math.random() * 100}%`;
-        s.style.width = s.style.height = `${size}px`;
-        s.style.animationDuration = `${7 + Math.random() * 8}s`;
-        s.style.animationDelay = `${-Math.random() * 12}s`;
-        box.appendChild(s);
-      }
-    }
-    function togglePassword() {
-      const input = $("authPassword");
-      const show = input.type === "password";
-      input.type = show ? "text" : "password";
-      $("pwToggle").classList.toggle("on", show);
-      $("pwToggle").setAttribute("aria-label", show ? "Сховати пароль" : "Показати пароль");
-      input.focus();
     }
     async function logout() {
       try {
@@ -1840,10 +1583,6 @@
         })
       );
       $("authSubmitBtn").addEventListener("click", submitAuth);
-      $("pwToggle").addEventListener("click", togglePassword);
-      $("authUsername").addEventListener("keydown", (e) => {
-        if (e.key === "Enter") $("authPassword").focus();
-      });
       $("authPassword").addEventListener("keydown", (e) => {
         if (e.key === "Enter") submitAuth();
       });
@@ -1925,7 +1664,6 @@
 
     async function boot() {
       bindEvents();
-      initAuthSparks();
       syncAuthMode();
       if (!getToken()) {
         showAuthScreen();

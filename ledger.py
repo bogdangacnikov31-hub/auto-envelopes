@@ -93,50 +93,12 @@ async def _undo_envelope_updated(
     await update_envelope_fields(db, user_id, tx["envelope_id"], data["before"])
 
 
-async def _shift_envelope(db: asyncpg.Connection, user_id: int, env_id: Any, delta: Decimal, what: str) -> None:
-    if env_id is None:
-        raise LedgerError(f"Не можна скасувати: невідомий конверт ({what})")
-    env = await fetch_envelope(db, user_id, int(env_id))
-    if env is None:
-        raise LedgerError(f"Не можна скасувати: конверт ({what}) не знайдено")
-    await update_envelope_amount(db, user_id, env["id"], to_money(to_money(env["current_amount"]) + delta))
-
-
-async def _undo_income_split(db: asyncpg.Connection, user_id: int, tx: dict[str, Any], _: Any) -> None:
-    details = json.loads(tx["details"] or "{}")
-    for alloc in details.get("allocations", []):
-        amount = to_money(alloc["amount"])
-        if amount > 0:
-            await _shift_envelope(db, user_id, alloc.get("envelope_id"), -amount, "з авторозподілу")
-
-
-async def _undo_transfer(db: asyncpg.Connection, user_id: int, tx: dict[str, Any], _: Any) -> None:
-    details = json.loads(tx["details"] or "{}")
-    amount = to_money(details.get("amount", tx["amount"]))
-    await _shift_envelope(db, user_id, details.get("to_id"), -amount, "отримувач переказу")
-    await _shift_envelope(db, user_id, details.get("from_id", tx["envelope_id"]), amount, "джерело переказу")
-
-
-async def _undo_quick_expense(db: asyncpg.Connection, user_id: int, tx: dict[str, Any], _: Any) -> None:
-    details = json.loads(tx["details"] or "{}")
-    amount = to_money(tx["amount"])
-    if details.get("source") == "hand_cash":
-        await set_hand_cash(db, user_id, to_money(await get_hand_cash(db, user_id) + amount))
-    else:
-        await _shift_envelope(db, user_id, tx["envelope_id"], amount, "швидкої витрати")
-    log_id = details.get("quick_log_id")
-    if log_id is not None:
-        await db.execute("DELETE FROM quick_logs WHERE id = $1 AND user_id = $2", int(log_id), user_id)
-
-
 UNDO_LABELS = {
     "income": "Виручка",
     "payout": "Виплата",
     "envelope_created": "Створення конверта",
     "envelope_deleted": "Видалення конверта",
     "envelope_updated": "Зміна цілі/дедлайну",
-    "income_split": "Авторозподіл",
-    "transfer": "Переказ",
     "quick_expense": "Швидка витрата",
 }
 
@@ -146,9 +108,6 @@ _HANDLERS: dict[str, Callable[[asyncpg.Connection, int, dict, Any], Awaitable[No
     "envelope_created": _undo_envelope_created,
     "envelope_deleted": _undo_envelope_deleted,
     "envelope_updated": _undo_envelope_updated,
-    "income_split": _undo_income_split,
-    "transfer": _undo_transfer,
-    "quick_expense": _undo_quick_expense,
 }
 
 
@@ -326,7 +285,7 @@ async def quick_expense_entry(
             raise LedgerError(f"Недостатньо готівки «На руках» (доступно {current_hand} грн)")
         new_hand = to_money(current_hand - amount)
         await set_hand_cash(db, user_id, new_hand)
-        log_id = await add_quick_log(db, user_id, raw_text, note, amount)
+        await add_quick_log(db, user_id, raw_text, note, amount)
         await add_transaction(
             db,
             user_id=user_id,
@@ -334,7 +293,7 @@ async def quick_expense_entry(
             amount=amount,
             envelope_id=None,
             description=f"{note} (на руки)",
-            details=json.dumps({"raw_text": raw_text, "source": "hand_cash", "quick_log_id": log_id}, ensure_ascii=False),
+            details=json.dumps({"raw_text": raw_text, "source": "hand_cash"}, ensure_ascii=False),
             op_date=(today or date.today()).isoformat(),
         )
         return {
@@ -364,7 +323,7 @@ async def quick_expense_entry(
 
     new_bal = to_money(current_env - amount)
     await update_envelope_amount(db, user_id, env["id"], new_bal)
-    log_id = await add_quick_log(db, user_id, raw_text, note, amount)
+    await add_quick_log(db, user_id, raw_text, note, amount)
     await add_transaction(
         db,
         user_id=user_id,
@@ -372,7 +331,7 @@ async def quick_expense_entry(
         amount=amount,
         envelope_id=env["id"],
         description=note,
-        details=json.dumps({"raw_text": raw_text, "source": "envelope", "quick_log_id": log_id}, ensure_ascii=False),
+        details=json.dumps({"raw_text": raw_text, "source": "envelope"}, ensure_ascii=False),
         op_date=(today or date.today()).isoformat(),
     )
     return {
